@@ -19,8 +19,10 @@ inputs:
     description: Fail on a finding that the baseline does not have, or on a service whose analysis failed.
     default: 'true'
   heap:
-    description: Micans heap (the 16 GB GitHub-hosted runner leaves about 12g).
-    default: 12g
+    description: >-
+      Micans heap: auto, three quarters of the runner's memory (about 12g on the 16 GB runner of a
+      public repository, 6g on the 8 GB runner of a private one), or a JVM size such as 12g.
+    default: auto
   upload-sarif:
     description: Upload the SARIF to GitHub code scanning (needs permissions security-events write).
     default: 'true'

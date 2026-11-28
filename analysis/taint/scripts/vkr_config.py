@@ -12,7 +12,8 @@
       packages: { dto: [..], entity: [..], event: [..] }   # optional override of the discovery
       overrides: vkr-taint-overrides.yml
       base-config: null        # optional: hand-written per-service base config, {service}/{short}
-    analysis:  { context: 1-call, heap: 24g, world-cache: ro }   # heap left out: ${VKR_HEAP:-24g}
+    analysis:  { context: 1-call, heap: 24g, world-cache: ro }   # heap left out: ${VKR_HEAP:-24g};
+                               # heap: auto, three quarters of the memory the tool may use
     toolchain: { java-home: ${JAVA_HOME}, micans-jar: ${VKR_MICANS_JAR} }   # the same when left out
     gate:      { baseline: reports/taint-baseline.json, fail-on: new-chains }
 
@@ -229,6 +230,37 @@ def find_config(start=None):
         d = parent
 
 
+# heap: auto. The rest is for the JVM outside its heap (about 0.3 GiB on the testbed), the scripts and
+# the system: with -Xmx6g a service of the testbed took 6.3 GiB of an 8 GiB container.
+HEAP_SHARE = 0.75
+
+
+def memory_limit(root='/'):
+    """Bytes of memory the analysis may use: the memory limit of its container (docker run --memory,
+    cgroup v2 or v1) when it is below the machine's memory (MemTotal, else the physical pages); None
+    when the system tells neither (Windows)."""
+    found = []
+    for f in ('sys/fs/cgroup/memory.max', 'sys/fs/cgroup/memory/memory.limit_in_bytes'):
+        try:
+            with open(os.path.join(root, f), encoding='ascii') as fh:
+                value = fh.read().strip()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if value.isdigit():  # cgroup v2 writes max when there is no limit
+            found.append(int(value))
+    try:
+        with open(os.path.join(root, 'proc', 'meminfo'), encoding='ascii') as fh:
+            m = re.search(r'^MemTotal:\s+(\d+) kB', fh.read(), re.M)
+        if m:
+            found.append(int(m.group(1)) * 1024)
+    except (OSError, UnicodeDecodeError):
+        try:
+            found.append(os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES'))
+        except (AttributeError, ValueError, OSError):
+            pass
+    return min(found) if found else None
+
+
 def load(path=None, env=None, require=()):
     """Returns the resolved configuration as a dict; raises ConfigError naming every problem.
 
@@ -334,8 +366,17 @@ def load(path=None, env=None, require=()):
     if not re.fullmatch(r'ci|\d+-(call|obj|type)', ctx):
         errors.append(f'analysis.context: expected ci, k-call, k-obj or k-type, got {ctx!r}')
     heap = str(analysis.get('heap', env.get('VKR_HEAP') or '24g'))
-    if not re.fullmatch(r'\d+[kKmMgG]?', heap):
-        errors.append(f'analysis.heap: expected a JVM size such as 24g, got {heap!r}')
+    if heap == 'auto':
+        memory = memory_limit()
+        if memory:
+            heap = f'{int(memory * HEAP_SHARE) >> 20}m'
+            cfg['notes'].append(f'analysis.heap auto: {heap}, {HEAP_SHARE:.0%} of the {memory / 2 ** 30:.1f} GiB '
+                                f'the analysis may use')
+        else:
+            errors.append('analysis.heap: auto needs the memory of the machine, which this system does not '
+                          'tell; give a JVM size such as 24g')
+    elif not re.fullmatch(r'\d+[kKmMgG]?', heap):
+        errors.append(f'analysis.heap: expected a JVM size such as 24g or auto, got {heap!r}')
     wc = str(analysis.get('world-cache', 'off'))
     if wc not in ('off', 'rw', 'ro'):
         errors.append(f'analysis.world-cache: expected off, rw or ro, got {wc!r}')

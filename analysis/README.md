@@ -80,7 +80,7 @@ repository. The first run of a system is a full analysis, which takes minutes pe
 | `config` | `<path>/vkr-taint.yml`, else generated | configuration file |
 | `services` | all | comma-separated subset |
 | `gate` | `true` | fail on new findings or a failed service |
-| `heap` | `12g` | Micans heap (a hosted runner has 16 GB) |
+| `heap` | `auto` | Micans heap: three quarters of the runner's memory (about 12g on the 16 GB runner of a public repository, 6g on the 8 GB runner of a private one), or a size such as `12g` |
 | `upload-sarif` | `true` | needs `security-events: write`; set `false` for pull requests from forks |
 | `baseline-branch` | default branch | pushes to it store the baseline |
 
@@ -138,7 +138,7 @@ taint:
   overrides: overrides.yml      # optional: extra sources, sinks, sanitizers, exclusions
 analysis:
   context: 1-call
-  heap: 24g
+  heap: 24g                     # or auto: three quarters of the memory the analysis may use
   world-cache: off              # off | rw | ro: reuse Micans' serialized World (large files)
 toolchain:
   java-home: ${JAVA_HOME}
@@ -292,6 +292,10 @@ need.
     packages it, and that run is about as long as a full one;
   - Micans' heap need grows with the service; the measurements used 24 GB, and a service of
     mall-swarm ran with 12 GB.
+  - On the 8 GB runner of a private repository (measured in a container with 7.5 GB, 2 CPUs and
+    no swap), `heap: auto` gives 5.6g: three of the testbed's four services are analysed in
+    5.5 minutes each, and payment-service, which needs between 6g and 7g, fails with "out of
+    memory". A heap of 12g there gets every service killed.
 - **Precision:** inherits Micans (1-call context sensitivity).
   - A chain is a candidate, not a proof.
   - The points-to analysis is flow-insensitive. Code behind an `if` or `switch` whose condition
