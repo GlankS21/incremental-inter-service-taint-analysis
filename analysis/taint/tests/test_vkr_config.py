@@ -6,6 +6,7 @@ import tempfile
 import textwrap
 import unittest
 import zipfile
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scripts'))
 import vkr_config  # noqa: E402
@@ -218,6 +219,58 @@ class LoadTest(Base):
         p = self.config(MINIMAL)
         sub = os.path.join(self.root, 'svc-a', 'src')
         self.assertEqual(vkr_config.find_config(sub), p)
+
+
+GIB = 1 << 30
+
+
+class HeapAutoTest(Base):
+    """heap: auto is three quarters of the memory the analysis may use: a private repository's runner
+    (8 GB) gets 6g instead of a heap the machine does not have."""
+
+    def machine(self, files=()):
+        """A root directory with these (path, text) files."""
+        root = os.path.join(self.root, 'machine')
+        os.makedirs(root, exist_ok=True)
+        for path, text in files:
+            write(os.path.join(root, *path.split('/')), text)
+        return root
+
+    def test_the_memory_limit_of_a_container(self):
+        meminfo = ('proc/meminfo', 'MemTotal:       16303428 kB\nMemFree:  1 kB\n')
+        self.assertEqual(vkr_config.memory_limit(self.machine(
+            [('sys/fs/cgroup/memory.max', f'{8 * GIB}\n'), meminfo])), 8 * GIB)
+        self.assertEqual(vkr_config.memory_limit(self.machine(
+            [('sys/fs/cgroup/memory/memory.limit_in_bytes', f'{6 * GIB}\n'), meminfo])), 6 * GIB)
+
+    def test_no_limit_is_the_machines_memory(self):
+        meminfo = ('proc/meminfo', 'MemTotal:       16303428 kB\n')
+        self.assertEqual(vkr_config.memory_limit(self.machine(
+            [('sys/fs/cgroup/memory.max', 'max\n'), meminfo])), 16303428 * 1024)
+        # cgroup v1 writes a huge number for no limit
+        self.assertEqual(vkr_config.memory_limit(self.machine(
+            [('sys/fs/cgroup/memory/memory.limit_in_bytes', '9223372036854771712\n'), meminfo])),
+            16303428 * 1024)
+
+    def test_a_system_that_does_not_tell(self):
+        with mock.patch.object(vkr_config.os, 'sysconf', side_effect=AttributeError, create=True):
+            self.assertIsNone(vkr_config.memory_limit(self.machine()))
+
+    def test_auto_is_three_quarters(self):
+        p = self.config(MINIMAL + 'analysis:\n  heap: auto\n')
+        with mock.patch.object(vkr_config, 'memory_limit', return_value=8 * GIB):
+            cfg = vkr_config.load(p, env={'JAVA_HOME': '', 'VKR_MICANS_JAR': ''})
+        self.assertEqual(cfg['analysis']['heap'], '6144m')
+        self.assertIn('analysis.heap auto: 6144m, 75% of the 8.0 GiB the analysis may use', cfg['notes'])
+        # from the action: the configuration leaves the heap to VKR_HEAP
+        with mock.patch.object(vkr_config, 'memory_limit', return_value=16 * GIB):
+            cfg = vkr_config.load(self.config(MINIMAL), env={'JAVA_HOME': '', 'VKR_HEAP': 'auto'})
+        self.assertEqual(cfg['analysis']['heap'], '12288m')
+
+    def test_auto_without_the_memory_is_an_error(self):
+        with mock.patch.object(vkr_config, 'memory_limit', return_value=None):
+            with self.assertRaisesRegex(vkr_config.ConfigError, 'analysis.heap: auto needs the memory'):
+                vkr_config.load(self.config(MINIMAL), env={'JAVA_HOME': '', 'VKR_HEAP': 'auto'})
 
 
 class MergeTest(unittest.TestCase):

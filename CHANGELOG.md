@@ -47,6 +47,17 @@
   `InitialDirContext.search`), XPath injection 0 → 15 of 15, the 7 XPath tests reported as template
   injection now CWE-643; no false positive, the four scored categories unchanged (777 of 777).
   Without declared sinks the findings do not change.
+- **The action fits the runner of a private repository.** Its heap was 12g, more than the 8 GB of
+  that runner, so every service was killed and the gate failed without a finding. The default is
+  now `heap: auto`: three quarters of the memory the analysis may use (its container's limit, else
+  the machine's), about 12g on the 16 GB runner of a public repository as before and 5.6g on the
+  8 GB runner of a private one. The run notes the value; `analysis.heap: auto` works in
+  `vkr-taint.yml` too. The testbed, cold, in a container with 2 CPUs and no swap:
+  - 8 GB, heap 12g: the four services killed after about 70 s each, no finding;
+  - 7.5 GB, heap auto (5625m): cart, order and inventory analysed in 317–331 s each (5.8 GiB at
+    peak); payment-service runs out of heap and is reported so;
+  - 8 GB, heap 7g: all four analysed (payment-service in 485 s), 7.65 GiB at peak, which leaves
+    the runner too little to be the default.
 
 ### Changed
 - One table, `analysis/taint/scripts/cwe.py`, describes every built-in catalogue: the name a
