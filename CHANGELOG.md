@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
+
+DeltaTaint 1.5.0 reports the sinks that a configuration declares, with their CWE, runs on the
+runner of a private repository, says why a service could not be analysed, and does not fail pull
+requests on the findings that an upgrade of the tool adds.
 
 ### Fixed
 - **A repository without a `vkr-taint.yml` is checked with every catalogue.** The generated
@@ -68,6 +72,28 @@
 - `analysis/experiments/public/run_gate.sh <tag>` runs Juliet, Securibench Micro and OWASP
   BenchmarkJava, scores them and checks the regression gate in one command (about 18 minutes).
   On this release: the gate passes, with the scores of the baseline in every group.
+
+### Results
+- Public suites, unchanged from 1.4.0 (`run_gate.sh` after the last change to the analysis): OWASP
+  BenchmarkJava 777 of 777 vulnerable tests found, FPR 0.0 %; Securibench Micro 115 of 133
+  statements, 14 false sinks; Juliet Java 1.3, 1188 of 1332 found, 33 of 2622 good flows reported.
+  The regression gate passes.
+- OWASP BenchmarkJava without a configuration file: 518 → 777 of 777. With LDAP and XPath sinks
+  declared: LDAP injection 27 of 27, XPath injection 15 of 15, no false positive.
+- Testbed: 4 findings, 16 chains (0 across services, 6 through the database), as before; on a
+  public repository's runner with `heap: auto` (11987m), a cold run takes 1169 s.
+
+### Upgrading
+- `uses: GlankS21/incremental-inter-service-taint-analysis@v1` now gives this release. Pin
+  `@v1.5.0` for a fixed version.
+- The configuration scripts change, so every run key changes. The first run after upgrading is a
+  full analysis (the testbed's services: 4–7 minutes each on a hosted runner).
+- The baseline was made by 1.4: until a push to the baseline branch stores one of 1.5.0, new
+  findings are listed with a warning but do not fail the gate. Regenerate a `gate.baseline` file.
+- A workflow that sets `heap` keeps it. Without it, the heap is now `auto`: about 12g on a public
+  repository's runner, as before, and 5.6g instead of 12g on a private one's.
+- Readers of the report and the SARIF: `crossService` is false for a chain whose hops stay within
+  one service, and `throughDatabase` is new.
 
 ## 1.4.0
 
