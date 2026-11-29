@@ -302,12 +302,8 @@ SERVLET_TRANSFERS = [
         ('<java.lang.StringBuffer: java.lang.StringBuffer append(char[])>', 0, 'base'),
         ('<java.lang.AbstractStringBuilder^: * append(java.lang.CharSequence)>', 0, 'base'),
         ('<java.lang.AbstractStringBuilder^: * replace(int,int,java.lang.String)>', 2, 'base'),
-        ('<java.lang.AbstractStringBuilder^: * replace(int,int,java.lang.String)>', 'base', 'result'),
         ('<java.lang.AbstractStringBuilder^: * substring(int)>', 'base', 'result'),
         ('<java.lang.AbstractStringBuilder^: * substring(int,int)>', 'base', 'result'),
-        ('<java.lang.AbstractStringBuilder^: * reverse()>', 'base', 'result'),
-        ('<java.lang.AbstractStringBuilder^: * append(java.lang.Object^)>', 'base', 'result'),
-        ('<java.lang.AbstractStringBuilder^: * append(java.lang.String)>', 'base', 'result'),
     ]),
     ('readers of the request body', [
         ('<java.io.InputStreamReader: void <init>(java.io.InputStream)>', 0, 'base'),
@@ -378,6 +374,15 @@ JDK_TRANSFERS = [
         ('<java.lang.AbstractStringBuilder^: * append(java.lang.Object^)>', 0, 'base'),
         ('<java.lang.AbstractStringBuilder^: * append(java.lang.String)>', 0, 'base'),
         ('<java.lang.AbstractStringBuilder^: * toString()>', 'base', 'result'),
+        # vkr.plugin.JdkBuilderBarrier keeps taint out of the JDK bodies of the builders, whose
+        # `return this` carried it to the caller: a call that returns the builder passes its taint on
+        # here, at the call site
+        ('<java.lang.AbstractStringBuilder^: * append(*{1+})>', 'base', 'result'),
+        ('<java.lang.AbstractStringBuilder^: * insert(*{2+})>', 'base', 'result'),
+        ('<java.lang.AbstractStringBuilder^: * delete(int,int)>', 'base', 'result'),
+        ('<java.lang.AbstractStringBuilder^: * deleteCharAt(int)>', 'base', 'result'),
+        ('<java.lang.AbstractStringBuilder^: * replace(int,int,java.lang.String)>', 'base', 'result'),
+        ('<java.lang.AbstractStringBuilder^: * reverse()>', 'base', 'result'),
     ]),
     ('maps keyed by request values', [
         ('<java.util.Map^: java.lang.Object put(java.lang.Object,java.lang.Object)>', 0, 'base'),
