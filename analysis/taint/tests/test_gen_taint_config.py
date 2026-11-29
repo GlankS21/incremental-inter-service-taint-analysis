@@ -303,6 +303,16 @@ class GenerateTest(unittest.TestCase):
         self.assertEqual(self.disc['entityClasses'], ['shop.a.entity.Order'])
         self.assertIn('shop.common', self.disc['appPackages'])  # common prefix of the shared module
 
+    def test_builder_calls_pass_their_taint_at_the_call_site(self):
+        # vkr.plugin.JdkBuilderBarrier keeps taint out of the JDK builder bodies: the builder a call
+        # returns gets it from these transfers, also in a Spring service (no servlet)
+        tr = {(e['method'], str(e['from']), str(e['to'])) for e in self.conf['transfers']}
+        for m in ('append(*{1+})', 'insert(*{2+})', 'delete(int,int)', 'deleteCharAt(int)',
+                  'replace(int,int,java.lang.String)', 'reverse()', 'toString()'):
+            self.assertIn((f'<java.lang.AbstractStringBuilder^: * {m}>', 'base', 'result'), tr)
+        self.assertIn(('<java.lang.AbstractStringBuilder^: * append(java.lang.String)>', '0', 'base'), tr)
+        self.assertIn(('<java.lang.AbstractStringBuilder^: * append(java.lang.Object^)>', '0', 'base'), tr)
+
     def test_cli_writes_files(self):
         out = os.path.join(self.root, 'gen')
         model = os.path.join(self.root, 'model.json')

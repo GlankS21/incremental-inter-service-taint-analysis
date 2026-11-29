@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Taint appended to a string by one endpoint does not reach the sinks of another.** In Java 7
+  and older bytecode, `"..." + obj` compiles to `StringBuilder.append(Object)`, which calls
+  `append(String.valueOf(obj))` from one call site inside the JDK. Under 1-call context
+  sensitivity every caller in a service shared that call site, so the builder's `return this` gave
+  the taint of one endpoint to every `append(Object)` of the service. The JDK bodies of
+  `StringBuilder`, `StringBuffer`, `AbstractStringBuilder` and `String.valueOf(Object)` are now
+  kept free of taint, and the configuration passes a builder's taint to the call's result at the
+  call site. Java 9 and newer bytecode concatenates through invokedynamic and was not affected.
+  train-ticket `ts-user-service`, cold run: 11 findings and 58 chains → 4 and 13. The 7 findings
+  removed are false positives: `JWTUtil.validateToken` reached from `/register` and `PUT /users`,
+  `deleteUser` and `deleteUserAuth` reached from both, `updateUser` reached from `/register`. The 3
+  true findings stay. OWASP BenchmarkJava (777 of 777, no false positive), Securibench Micro (115
+  found, 14 false) and Juliet (1188 found, 33 false) are unchanged. What is lost: an object that is
+  not itself tainted but has tainted fields, appended without an explicit `toString()`, no longer
+  taints the string.
+
 ## 1.5.0
 
 DeltaTaint 1.5.0 reports the sinks that a configuration declares, with their CWE, runs on the

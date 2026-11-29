@@ -38,6 +38,7 @@ public final class MicansTaintMain {
             "vkr.plugin.NonTextVarBarrier",
             "vkr.plugin.FreshEntityBarrier",
             "vkr.plugin.JdkTaintBarrier",
+            "vkr.plugin.JdkBuilderBarrier",
             "vkr.plugin.ListenerEntryPoints",
             "vkr.plugin.ServletEntryPoints",
             "vkr.plugin.ResponseBodySink",
