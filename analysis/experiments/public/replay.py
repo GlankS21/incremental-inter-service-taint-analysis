@@ -7,12 +7,14 @@ as baseline. The first commit is a cold run. With --cold-check the last commit i
 an empty cache, and its chains are compared with those of the incremental run (equivalence).
 
 A failed build is recorded and the commit is not analysed; the next commit is built again.
-Reruns resume: a commit whose report exists is not built or analysed again.
+Reruns resume: a commit whose report exists is not built or analysed again. --tag keeps the reports
+and the cache of another replay of the same history apart, e.g. one per version of the tool; replays
+of one clone share its checkout and build dir, so they cannot run at the same time.
 
 usage: replay.py <clone> <first> <last> --config <vkr-taint.yml> --image <maven image>
-                 [--mvn-arg ARG ...] [--cold-check]
+                 [--mvn-arg ARG ...] [--cold-check] [--tag TAG]
        the config's project.root must be ${VKR_PUBLIC_BUILD}/<clone dir name>
-output: $VKR_EXP/replay/<name>/ (VKR_EXP: default $LOCALAPPDATA/vkr-exp, else ~/.cache/vkr-exp)
+output: $VKR_EXP/replay/<name>[-<tag>]/ (VKR_EXP: default $LOCALAPPDATA/vkr-exp, else ~/.cache/vkr-exp)
          (NN-<commit>.json reports, replay.csv, *.log)
 env:   JAVA_HOME, VKR_MICANS_JAR as for incremental.py
 """
@@ -70,13 +72,15 @@ def main():
     ap.add_argument('--image', required=True)
     ap.add_argument('--mvn-arg', action='append', default=[])
     ap.add_argument('--cold-check', action='store_true')
+    ap.add_argument('--tag', default='')
     a = ap.parse_args()
     cfg = os.path.abspath(a.config)
     name = os.path.basename(os.path.normpath(a.clone))
     repo = os.path.join(L, 'public', 'replay', name)        # checked out commit by commit
     build_root = os.path.join(L, 'build-replay')            # project.root = build_root/name
-    work = os.path.join(L, 'public-work', f'replay-{name}')  # cache kept across commits
-    out_dir = os.path.join(L, 'replay', name)
+    run = f'{name}-{a.tag}' if a.tag else name
+    work = os.path.join(L, 'public-work', f'replay-{run}')  # cache kept across commits
+    out_dir = os.path.join(L, 'replay', run)
     os.makedirs(out_dir, exist_ok=True)
     if not os.path.isdir(repo):
         shutil.copytree(a.clone, repo, symlinks=True)
@@ -142,7 +146,7 @@ def main():
     if a.cold_check and baseline:
         cold = os.path.join(out_dir, 'cold-last.json')
         if not os.path.exists(cold):
-            cold_work = os.path.join(L, 'public-work', f'replay-{name}-cold')
+            cold_work = os.path.join(L, 'public-work', f'replay-{run}-cold')
             shutil.rmtree(cold_work, ignore_errors=True)
             code, secs = run_tool(cfg, cold_work, build_root, None, cold, os.path.join(out_dir, 'cold-last-run.log'))
             print(f'cold run on the last commit: exit {code}, {secs}s', flush=True)
