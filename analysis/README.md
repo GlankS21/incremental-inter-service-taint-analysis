@@ -34,7 +34,8 @@ How it works:
 On the history of two public systems, the incremental result equals a cold full analysis at the
 last commit:
 - train-ticket, 29 commits and 37 services, replayed with the current version: 352 = 352 chains,
-  no service failed. Speedup: being measured again (commit 17's run includes the machine's standby).
+  no service failed, 4.1× less analysis time than a cold run per commit (commit 17, where every
+  service is re-analysed, measured again without the machine's standby).
 - mall-swarm, 12 commits, 21 = 21 chains, 2.3× less analysis time, measured with an earlier version.
 
 The data is in [`experiments/public/results`](experiments/public/results)
