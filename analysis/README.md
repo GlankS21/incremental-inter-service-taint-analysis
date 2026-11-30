@@ -32,9 +32,13 @@ How it works:
    with a baseline report without line numbers, so moved code is not a new finding.
 
 On the history of two public systems, the incremental result equals a cold full analysis at the
-last commit: mall-swarm, 12 commits, 21 = 21 chains, 2.3× less analysis time; train-ticket,
-29 commits and 37 services, 243 = 243 chains, 3.95×. The data is in
-[`experiments/public/results`](experiments/public/results).
+last commit:
+- train-ticket, 29 commits and 37 services, replayed with the current version: 352 = 352 chains,
+  no service failed. Speedup: being measured again (commit 17's run includes the machine's standby).
+- mall-swarm, 12 commits, 21 = 21 chains, 2.3× less analysis time, measured with an earlier version.
+
+The data is in [`experiments/public/results`](experiments/public/results)
+(`replay-<system>.csv`, `replay-<system>-equivalence.txt`).
 
 ## Quick start
 
@@ -290,8 +294,9 @@ need.
 - **Cost:**
   - a commit that changes a shared module or a library version re-analyses every service that
     packages it, and that run is about as long as a full one;
-  - Micans' heap need grows with the service; the measurements used 24 GB, and a service of
-    mall-swarm ran with 12 GB.
+  - Micans' heap need grows with the service; the earlier measurements used 24 GB, a service of
+    mall-swarm ran with 12 GB, and so did every service of train-ticket in its replay with the
+    current version.
   - On the 8 GB runner of a private repository (measured in a container with 7.5 GB, 2 CPUs and
     no swap), `heap: auto` gives 5.6g: three of the testbed's four services are analysed in
     5.5 minutes each, and payment-service, which needs between 6g and 7g, fails with "out of
@@ -320,6 +325,14 @@ need.
       19 % more points-to time on Securibench Micro.
   - On the testbed's seeded set, the sanitised negatives are not reported.
   - On public systems, false positives were found and fixed per case.
+  - train-ticket 5b244e4, the findings that cross services, each labelled against a written rule
+    ([`results/train-ticket-cross-labels.json`](experiments/public/results/train-ticket-cross-labels.json),
+    scored by [`cross_precision.py`](experiments/public/cross_precision.py),
+    [`results/train-ticket-cross-findings.csv`](experiments/public/results/train-ticket-cross-findings.csv)):
+    54 of 65 true (83.1 %), 106 of 125 chains. With 1.5.0: 54 of 76, 106 of 194 chains. The 11 false
+    ones: an order id that order-service has already parsed with `UUID.fromString` (6), values
+    another service reads from its database rather than from the request (4), and one sink reached
+    through Lombok builders that 1-call context sensitivity does not keep apart (1).
   - Public suites, scored per test case and checked by a regression gate
     ([`precision_gate.py`](experiments/public/precision_gate.py)): a change to the analysis may not
     lose a true positive or add a false positive in any category of any suite against
@@ -378,7 +391,8 @@ way is identical, class for class, to the one used for the measurements.
 |---|---|
 | Testbed scenarios: speed-up, equivalence, seeded vulnerabilities | `experiments/` (`run_experiments.py`), on `ecommerce/backend` |
 | Public systems: one run | `experiments/public/build_public.sh` builds a clone in a container; the configs are next to it |
-| Commit history replay | `experiments/public/replay.sh <repo> <first> <last> <maven image>`: per commit, a container build when build input changed, an incremental run, and at the end a cold run on the last commit for the equivalence check; data goes to `$VKR_EXP/replay/<repo>/` |
+| Commit history replay | `experiments/public/replay.sh <repo> <first> <last> <maven image>`: per commit, a container build when build input changed, an incremental run, and at the end a cold run on the last commit for the equivalence check; data goes to `$VKR_EXP/replay/<repo>/`, or `<repo>-<tag>/` with `VKR_REPLAY_TAG` (one per version of the tool) |
+| Cross-service precision | `experiments/public/cross_precision.py <report> <labels>`: precision of the findings that cross services against findings labelled by key, with the false positives per class |
 | Seeded MyBatis vulnerabilities in mall-swarm | `experiments/public/seeds/` |
 | Regression gate of the public suites | `experiments/public/run_gate.sh <tag>` with `VKR_EXP` holding the built suites: runs Juliet, Securibench Micro and BenchmarkJava, scores them and compares with `results/gate-baseline.json` (about 18 minutes) |
 

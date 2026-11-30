@@ -1,0 +1,462 @@
+{
+ "rule": "TP: a string the client chooses (path variable, request parameter, String field of the request body, or an object whose toString prints one) reaches the logged text on a feasible path, across the services of the chain, without neutralisation. FP: (a) the logged text is not derived from the source, (b) the logged value has a type that cannot carry text (Date, UUID, number), (c) the value is validated first, (d) the sink is in a method the entry point does not call.",
+ "source": "train-ticket 5b244e4",
+ "labels": {
+  "ep:ts-admin-order-service:DELETE /api/v1/adminorderservice/adminorder/{orderId}/{trainNumber} => CWE-117 @ OrderController#deleteOrder": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-admin-order-service:DELETE /api/v1/adminorderservice/adminorder/{orderId}/{trainNumber} => CWE-117 @ OrderOtherController#deleteOrder": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-admin-order-service:POST /api/v1/adminorderservice/adminorder => CWE-117 @ OrderOtherServiceImpl#addNewOrder": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-admin-order-service:POST /api/v1/adminorderservice/adminorder => CWE-117 @ OrderServiceImpl#addNewOrder": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-admin-order-service:PUT /api/v1/adminorderservice/adminorder => CWE-117 @ JWTUtil#validateToken": {
+   "label": "FP",
+   "class": "jwt",
+   "why": "a: JWTUtil.validateToken logs the exception the JWT library throws on the Authorization header; the request body does not reach it",
+   "chains": 5
+  },
+  "ep:ts-admin-order-service:PUT /api/v1/adminorderservice/adminorder => CWE-117 @ OrderController#getTicketListByDateAndTripId": {
+   "label": "FP",
+   "class": "date",
+   "why": "b: getTicketListByDateAndTripId logs seatRequest.getTravelDate(), a Date",
+   "chains": 1
+  },
+  "ep:ts-admin-order-service:PUT /api/v1/adminorderservice/adminorder => CWE-117 @ OrderServiceImpl#getSoldTickets": {
+   "label": "FP",
+   "class": "tostring",
+   "why": "a: getSoldTickets logs LeftTicketInfo, whose order.entity.Ticket has no toString: the stored from/to are printed as Ticket@hash",
+   "chains": 1
+  },
+  "ep:ts-admin-order-service:PUT /api/v1/adminorderservice/adminorder => CWE-117 @ OrderServiceImpl#updateOrder": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 8
+  },
+  "ep:ts-admin-route-service:DELETE /api/v1/adminrouteservice/adminroute/{routeId} => CWE-117 @ RouteController#deleteRoute": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-admin-route-service:POST /api/v1/adminrouteservice/adminroute => CWE-117 @ JWTUtil#validateToken": {
+   "label": "FP",
+   "class": "jwt",
+   "why": "a: JWTUtil.validateToken logs the exception the JWT library throws on the Authorization header; the request body does not reach it",
+   "chains": 15
+  },
+  "ep:ts-admin-route-service:POST /api/v1/adminrouteservice/adminroute => CWE-117 @ RouteController#createAndModifyRoute": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-admin-route-service:POST /api/v1/adminrouteservice/adminroute => CWE-117 @ RouteServiceImpl#createAndModify": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 3
+  },
+  "ep:ts-admin-user-service:POST /api/v1/adminuserservice/users => CWE-117 @ JWTUtil#validateToken": {
+   "label": "FP",
+   "class": "jwt",
+   "why": "a: JWTUtil.validateToken logs the exception the JWT library throws on the Authorization header; the request body does not reach it",
+   "chains": 15
+  },
+  "ep:ts-admin-user-service:POST /api/v1/adminuserservice/users => CWE-117 @ UserServiceImpl#createDefaultAuthUser": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 3
+  },
+  "ep:ts-admin-user-service:POST /api/v1/adminuserservice/users => CWE-117 @ UserServiceImpl#deleteUser": {
+   "label": "FP",
+   "class": "reg-delete",
+   "why": "d/b: registerUser calls saveUser only; deleteUser/deleteUserAuth log a UUID",
+   "chains": 3
+  },
+  "ep:ts-admin-user-service:POST /api/v1/adminuserservice/users => CWE-117 @ UserServiceImpl#deleteUserAuth": {
+   "label": "FP",
+   "class": "reg-delete",
+   "why": "d/b: registerUser calls saveUser only; deleteUser/deleteUserAuth log a UUID",
+   "chains": 3
+  },
+  "ep:ts-admin-user-service:POST /api/v1/adminuserservice/users => CWE-117 @ UserServiceImpl#saveUser": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-admin-user-service:POST /api/v1/adminuserservice/users => CWE-117 @ UserServiceImpl#updateUser": {
+   "label": "FP",
+   "class": "reg-update",
+   "why": "d: registerUser calls saveUser only, not updateUser",
+   "chains": 3
+  },
+  "ep:ts-admin-user-service:PUT /api/v1/adminuserservice/users => CWE-117 @ JWTUtil#validateToken": {
+   "label": "FP",
+   "class": "jwt",
+   "why": "a: JWTUtil.validateToken logs the exception the JWT library throws on the Authorization header; the request body does not reach it",
+   "chains": 15
+  },
+  "ep:ts-admin-user-service:PUT /api/v1/adminuserservice/users => CWE-117 @ UserServiceImpl#createDefaultAuthUser": {
+   "label": "FP",
+   "class": "upd-auth",
+   "why": "d: updateUser does not call createDefaultAuthUser",
+   "chains": 3
+  },
+  "ep:ts-admin-user-service:PUT /api/v1/adminuserservice/users => CWE-117 @ UserServiceImpl#deleteUser": {
+   "label": "FP",
+   "class": "upd-delete",
+   "why": "d/b: updateUser does not delete; deleteUser/deleteUserAuth log a UUID",
+   "chains": 3
+  },
+  "ep:ts-admin-user-service:PUT /api/v1/adminuserservice/users => CWE-117 @ UserServiceImpl#deleteUserAuth": {
+   "label": "FP",
+   "class": "upd-delete",
+   "why": "d/b: updateUser does not delete; deleteUser/deleteUserAuth log a UUID",
+   "chains": 3
+  },
+  "ep:ts-admin-user-service:PUT /api/v1/adminuserservice/users => CWE-117 @ UserServiceImpl#updateUser": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 5
+  },
+  "ep:ts-auth-service:POST /api/v1/users/login => CWE-117 @ VerifyCodeController#verifyCode": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-basic-service:POST /api/v1/basicservice/basic/travel => CWE-117 @ PriceServiceImpl#findByRouteIdAndTrainType": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-basic-service:POST /api/v1/basicservice/basic/travel => CWE-117 @ RouteController#queryById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-cancel-service:GET /api/v1/cancelservice/cancel/refound/{orderId} => CWE-117 @ OrderController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-cancel-service:GET /api/v1/cancelservice/cancel/refound/{orderId} => CWE-117 @ OrderOtherController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-cancel-service:GET /api/v1/cancelservice/cancel/{orderId}/{loginId} => CWE-117 @ OrderController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-cancel-service:GET /api/v1/cancelservice/cancel/{orderId}/{loginId} => CWE-117 @ OrderOtherController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-execute-service:GET /api/v1/executeservice/execute/collected/{orderId} => CWE-117 @ OrderController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-execute-service:GET /api/v1/executeservice/execute/collected/{orderId} => CWE-117 @ OrderController#modifyOrder": {
+   "label": "FP",
+   "class": "validated",
+   "why": "c: the status call happens only after order-service found the order by UUID.fromString(orderId); the id then holds only hex digits and dashes",
+   "chains": 1
+  },
+  "ep:ts-execute-service:GET /api/v1/executeservice/execute/collected/{orderId} => CWE-117 @ OrderOtherController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-execute-service:GET /api/v1/executeservice/execute/collected/{orderId} => CWE-117 @ OrderOtherController#modifyOrder": {
+   "label": "FP",
+   "class": "validated",
+   "why": "c: the status call happens only after order-service found the order by UUID.fromString(orderId); the id then holds only hex digits and dashes",
+   "chains": 1
+  },
+  "ep:ts-execute-service:GET /api/v1/executeservice/execute/execute/{orderId} => CWE-117 @ OrderController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-execute-service:GET /api/v1/executeservice/execute/execute/{orderId} => CWE-117 @ OrderController#modifyOrder": {
+   "label": "FP",
+   "class": "validated",
+   "why": "c: the status call happens only after order-service found the order by UUID.fromString(orderId); the id then holds only hex digits and dashes",
+   "chains": 1
+  },
+  "ep:ts-execute-service:GET /api/v1/executeservice/execute/execute/{orderId} => CWE-117 @ OrderOtherController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-execute-service:GET /api/v1/executeservice/execute/execute/{orderId} => CWE-117 @ OrderOtherController#modifyOrder": {
+   "label": "FP",
+   "class": "validated",
+   "why": "c: the status call happens only after order-service found the order by UUID.fromString(orderId); the id then holds only hex digits and dashes",
+   "chains": 1
+  },
+  "ep:ts-food-service:GET /api/v1/foodservice/foods/{date}/{startStation}/{endStation}/{tripId} => CWE-117 @ TravelController#getRouteByTripId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-inside-payment-service:POST /api/v1/inside_pay_service/inside_payment => CWE-117 @ OrderController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-inside-payment-service:POST /api/v1/inside_pay_service/inside_payment => CWE-117 @ OrderController#modifyOrder": {
+   "label": "FP",
+   "class": "validated",
+   "why": "c: the status call happens only after order-service found the order by UUID.fromString(orderId); the id then holds only hex digits and dashes",
+   "chains": 2
+  },
+  "ep:ts-inside-payment-service:POST /api/v1/inside_pay_service/inside_payment => CWE-117 @ OrderOtherController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-inside-payment-service:POST /api/v1/inside_pay_service/inside_payment => CWE-117 @ OrderOtherController#modifyOrder": {
+   "label": "FP",
+   "class": "validated",
+   "why": "c: the status call happens only after order-service found the order by UUID.fromString(orderId); the id then holds only hex digits and dashes",
+   "chains": 2
+  },
+  "ep:ts-preserve-other-service:POST /api/v1/preserveotherservice/preserveOther => CWE-117 @ ContactsController#getContactsByContactsId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-preserve-other-service:POST /api/v1/preserveotherservice/preserveOther => CWE-117 @ OrderController#securityInfoCheck": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-preserve-other-service:POST /api/v1/preserveotherservice/preserveOther => CWE-117 @ SecurityController#check": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-preserve-service:POST /api/v1/preserveservice/preserve => CWE-117 @ ContactsController#getContactsByContactsId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-preserve-service:POST /api/v1/preserveservice/preserve => CWE-117 @ OrderController#securityInfoCheck": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-preserve-service:POST /api/v1/preserveservice/preserve => CWE-117 @ SecurityController#check": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-rebook-service:POST /api/v1/rebookservice/rebook => CWE-117 @ OrderController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-rebook-service:POST /api/v1/rebookservice/rebook => CWE-117 @ OrderOtherController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-rebook-service:POST /api/v1/rebookservice/rebook/difference => CWE-117 @ OrderController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-rebook-service:POST /api/v1/rebookservice/rebook/difference => CWE-117 @ OrderOtherController#getOrderById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-seat-service:POST /api/v1/seatservice/seats => CWE-117 @ Travel2Controller#getRouteByTripId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-seat-service:POST /api/v1/seatservice/seats => CWE-117 @ Travel2ServiceImpl#getRouteByTripId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-seat-service:POST /api/v1/seatservice/seats => CWE-117 @ TravelController#getRouteByTripId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-seat-service:POST /api/v1/seatservice/seats/left_tickets => CWE-117 @ Travel2Controller#getRouteByTripId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-seat-service:POST /api/v1/seatservice/seats/left_tickets => CWE-117 @ Travel2ServiceImpl#getRouteByTripId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-seat-service:POST /api/v1/seatservice/seats/left_tickets => CWE-117 @ TravelController#getRouteByTripId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-security-service:GET /api/v1/securityservice/securityConfigs/{accountId} => CWE-117 @ OrderController#securityInfoCheck": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-ticketinfo-service:GET /api/v1/ticketinfoservice/ticketinfo/{name} => CWE-117 @ BasicServiceImpl#queryForStationId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-ticketinfo-service:POST /api/v1/ticketinfoservice/ticketinfo => CWE-117 @ BasicServiceImpl#checkStationExists": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 3
+  },
+  "ep:ts-ticketinfo-service:POST /api/v1/ticketinfoservice/ticketinfo => CWE-117 @ BasicServiceImpl#getRouteByRouteId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-ticketinfo-service:POST /api/v1/ticketinfoservice/ticketinfo => CWE-117 @ BasicServiceImpl#queryForStationId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 3
+  },
+  "ep:ts-ticketinfo-service:POST /api/v1/ticketinfoservice/ticketinfo => CWE-117 @ BasicServiceImpl#queryPriceConfigByRouteIdAndTrainType": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-ticketinfo-service:POST /api/v1/ticketinfoservice/ticketinfo => CWE-117 @ BasicServiceImpl#queryTrainType": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-ticketinfo-service:POST /api/v1/ticketinfoservice/ticketinfo => CWE-117 @ PriceServiceImpl#findByRouteIdAndTrainType": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 2
+  },
+  "ep:ts-ticketinfo-service:POST /api/v1/ticketinfoservice/ticketinfo => CWE-117 @ RouteController#queryById": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 1
+  },
+  "ep:ts-travel-service:POST /api/v1/travelservice/trip_detail => CWE-117 @ BasicServiceImpl#queryForStationId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 3
+  },
+  "ep:ts-travel-service:POST /api/v1/travelservice/trip_detail => CWE-117 @ OrderController#calculateSoldTicket": {
+   "label": "FP",
+   "class": "dbtrip",
+   "why": "a/b: TravelServiceImpl.getTickets sends departureTime (Date) and the trip id of the trip found in the DB; the logged values do not come from the request",
+   "chains": 2
+  },
+  "ep:ts-travel-service:POST /api/v1/travelservice/trips/left => CWE-117 @ BasicServiceImpl#queryForStationId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 3
+  },
+  "ep:ts-travel-service:POST /api/v1/travelservice/trips/left => CWE-117 @ OrderController#calculateSoldTicket": {
+   "label": "FP",
+   "class": "dbtrip",
+   "why": "a/b: TravelServiceImpl.getTickets sends departureTime (Date) and the trip id of the trip found in the DB; the logged values do not come from the request",
+   "chains": 2
+  },
+  "ep:ts-travel2-service:POST /api/v1/travel2service/trip_detail => CWE-117 @ BasicServiceImpl#queryForStationId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 3
+  },
+  "ep:ts-travel2-service:POST /api/v1/travel2service/trip_detail => CWE-117 @ OrderOtherController#calculateSoldTicket": {
+   "label": "FP",
+   "class": "dbtrip",
+   "why": "a/b: TravelServiceImpl.getTickets sends departureTime (Date) and the trip id of the trip found in the DB; the logged values do not come from the request",
+   "chains": 4
+  },
+  "ep:ts-travel2-service:POST /api/v1/travel2service/trips/left => CWE-117 @ BasicServiceImpl#queryForStationId": {
+   "label": "TP",
+   "class": null,
+   "why": null,
+   "chains": 3
+  },
+  "ep:ts-travel2-service:POST /api/v1/travel2service/trips/left => CWE-117 @ OrderOtherController#calculateSoldTicket": {
+   "label": "FP",
+   "class": "dbtrip",
+   "why": "a/b: TravelServiceImpl.getTickets sends departureTime (Date) and the trip id of the trip found in the DB; the logged values do not come from the request",
+   "chains": 2
+  }
+ }
+}

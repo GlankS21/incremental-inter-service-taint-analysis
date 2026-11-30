@@ -1,2 +1,20 @@
-cold run on the last commit: exit 0, 7506s
-equivalence: incremental 243 chains, cold 243, only incremental 0, only cold 0
+train-ticket 9d8e8d6..142d685, 29 first-parent commits, 37 services
+tool: main f45d4ac (after 1.5.0, with the JDK string builder fix), replay.py --tag f45d4ac
+host: Windows 11, 16 logical CPUs, 32 GB, JDK 24, heap 12g, next to a running 15-container Docker stack
+command: VKR_HEAP=12g VKR_REPLAY_TAG=f45d4ac replay.sh train-ticket 9d8e8d6 142d685 maven:3.9.9-eclipse-temurin-8
+per commit: replay-train-ticket.csv
+
+cold run on the last commit: exit 0, 8334s
+equivalence: incremental 352 chains, cold 352, only incremental 0, only cold 0
+failed builds or services: none
+
+analysis time, as measured: commit 0 (cold start) 8123 s; commits 1..28 incremental 74977 s,
+services re-analysed 260 of 1036; builds 1022 s.
+Commit 17 (726151b: Spring Boot parent 1.5.3 -> 1.5.22, so every service's library jars change and all
+37 are re-analysed) measured 26390 s: the machine was in Modern Standby from 05:24 to 12:34 during it
+(Windows Kernel-Power events 506/507), and two of its services took 15550 s and 3160 s instead of about
+220-240 s. Its run is being measured again from an empty cache on its build, which is the same work.
+
+The earlier replay (replay/train-ticket, 22/11, 243 = 243 chains, 3.95x) was interrupted during commit 17
+and resumed: the 13 services analysed before the interruption were cache hits on resume, so 2565 s of
+analysis (their commit-16 times) were not counted. Counted, it is 28 x 7506 / 55734 = 3.77x.
