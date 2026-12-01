@@ -36,7 +36,9 @@ last commit:
 - train-ticket, 29 commits and 37 services, replayed with the current version: 352 = 352 chains,
   no service failed, 4.1× less analysis time than a cold run per commit (commit 17, where every
   service is re-analysed, measured again without the machine's standby).
-- mall-swarm, 12 commits, 21 = 21 chains, 2.3× less analysis time, measured with an earlier version.
+- mall-swarm, 12 commits and 6 services, replayed with the current version: 43 = 43 chains, no
+  service failed, 2.4× less analysis time than a cold run per commit (four of its commits upgrade
+  Spring Boot and re-analyse 5 or 6 services, each about as long as a cold run).
 
 The data is in [`experiments/public/results`](experiments/public/results)
 (`replay-<system>.csv`, `replay-<system>-equivalence.txt`).
@@ -295,9 +297,9 @@ need.
 - **Cost:**
   - a commit that changes a shared module or a library version re-analyses every service that
     packages it, and that run is about as long as a full one;
-  - Micans' heap need grows with the service; the earlier measurements used 24 GB, a service of
-    mall-swarm ran with 12 GB, and so did every service of train-ticket in its replay with the
-    current version.
+  - Micans' heap need grows with the service; the earlier measurements used 24 GB, and every
+    service of train-ticket and of mall-swarm ran with 12 GB in their replays with the current
+    version.
   - On the 8 GB runner of a private repository (measured in a container with 7.5 GB, 2 CPUs and
     no swap), `heap: auto` gives 5.6g: three of the testbed's four services are analysed in
     5.5 minutes each, and payment-service, which needs between 6g and 7g, fails with "out of
