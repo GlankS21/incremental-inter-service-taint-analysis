@@ -540,21 +540,39 @@ public class ContainerTaint implements Plugin {
     /** the pointer filter of the barriers: no taint object passes */
     static final Predicate<CSObj> NOT_TAINT = o -> !isTaint(o);
 
-    /** keeps taint objects out of a method in its context: from {@code this} and every parameter */
+    /**
+     * the pointer filter of the JDK barriers: neither a taint object nor a carrier passes. A carrier
+     * is not a taint object, but it holds one: let into the JDK collection bodies, it was stored in
+     * their internals, which every collection shares under 1-call, and came out of unrelated reads
+     * (in mall-swarm's mall-portal, {@code params.get("trade_status")} in AlipayServiceImpl.notify
+     * returned 672 carriers each of values, keys and views, with the taint of /alipay/pay, webPay,
+     * query and of header reads inside Spring). Carriers are read at application call sites only.
+     */
+    static final Predicate<CSObj> NOT_TAINT_OR_CARRIER = o -> !isTaint(o) && !isCarrier(o);
+
+    /**
+     * keeps taint objects and carriers out of a method in its context: from {@code this} and every
+     * parameter
+     */
     static void keepTaintOut(Solver solver, CSMethod csMethod) {
         CSManager csManager = solver.getCSManager();
         Context ctx = csMethod.getContext();
         IR ir = csMethod.getMethod().getIR();
         if (ir.getThis() != null) {
-            solver.addPointerFilter(csManager.getCSVar(ctx, ir.getThis()), NOT_TAINT);
+            solver.addPointerFilter(csManager.getCSVar(ctx, ir.getThis()), NOT_TAINT_OR_CARRIER);
         }
         for (Var param : ir.getParams()) {
-            solver.addPointerFilter(csManager.getCSVar(ctx, param), NOT_TAINT);
+            solver.addPointerFilter(csManager.getCSVar(ctx, param), NOT_TAINT_OR_CARRIER);
         }
     }
 
     static boolean isTaint(CSObj obj) {
         return obj.getObject() instanceof MockObj mock
                 && "TaintObj".equals(mock.getDescriptor().string());
+    }
+
+    static boolean isCarrier(CSObj obj) {
+        return obj.getObject() instanceof MockObj mock
+                && CARRIER_DESC.string().equals(mock.getDescriptor().string());
     }
 }
