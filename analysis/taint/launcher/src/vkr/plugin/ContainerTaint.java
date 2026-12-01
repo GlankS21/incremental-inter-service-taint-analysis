@@ -566,6 +566,26 @@ public class ContainerTaint implements Plugin {
         }
     }
 
+    /**
+     * keeps taint objects and carriers out of the whole body of a method in its context: also from
+     * the results of the calls it makes, its field and array loads and its locals. A JDK collection
+     * method gets values from outside through more than its parameters: the callbacks it runs
+     * ({@code computeIfAbsent}'s {@code mappingFunction.apply}) and the methods of a library's map
+     * or entry it is given ({@code putMapEntries}' {@code m.entrySet()}, {@code e.getValue()}), and
+     * the YAML transfers ran on those results inside the JDK. In mall-swarm's mall-portal these
+     * stored taint in HashMap nodes shared by every map, and {@code HashMap.get} returned 309792
+     * taint objects; {@code params.get("trade_status")} in AlipayServiceImpl.notify returned the
+     * taint of /alipay/pay, webPay, query and of header reads inside Spring.
+     */
+    static void keepTaintOutOfBody(Solver solver, CSMethod csMethod) {
+        keepTaintOut(solver, csMethod);
+        CSManager csManager = solver.getCSManager();
+        Context ctx = csMethod.getContext();
+        for (Var var : csMethod.getMethod().getIR().getVars()) {
+            solver.addPointerFilter(csManager.getCSVar(ctx, var), NOT_TAINT_OR_CARRIER);
+        }
+    }
+
     static boolean isTaint(CSObj obj) {
         return obj.getObject() instanceof MockObj mock
                 && "TaintObj".equals(mock.getDescriptor().string());

@@ -15,9 +15,12 @@ import java.util.List;
  * maps built by Collectors) are allocated inside the JDK without heap context, so under 1-call every
  * collection of the service shares them: an element added anywhere comes out of every iterator
  * (observed: HashSet.iterator().next() in OrderServiceImpl.singleCurrency held 248 taints from
- * unrelated requests). Taint therefore never enters these methods; at the application call site it
- * follows the YAML transfers (iterator, next, get, stream, map, collect, ...) and
- * {@link ContainerTaint}, both in the caller's context. Real objects are not filtered.
+ * unrelated requests). Taint therefore never enters these methods, neither through their parameters
+ * nor through the calls they make (callbacks, the methods of a library's map they are given): no
+ * variable of their bodies holds a taint object or a carrier ({@link ContainerTaint#keepTaintOutOfBody}).
+ * At the application call site taint follows the YAML transfers (iterator, next, get, stream, map,
+ * collect, ...) and {@link ContainerTaint}, both in the caller's context. Real objects are not
+ * filtered.
  *
  * <p>java.text: since JDK 21 every {@code Format} wraps the buffer it is given in a
  * {@code StringBufFactory$StringBufferImpl} (or {@code $StringBuilderImpl}) and returns the wrapper's
@@ -54,6 +57,6 @@ public class JdkTaintBarrier implements Plugin {
                 || method.isAbstract() || method.isNative()) {
             return;
         }
-        ContainerTaint.keepTaintOut(solver, csMethod);
+        ContainerTaint.keepTaintOutOfBody(solver, csMethod);
     }
 }
