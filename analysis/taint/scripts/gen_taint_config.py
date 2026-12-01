@@ -394,6 +394,11 @@ JDK_TRANSFERS = [
         ('<java.util.Iterator^: java.lang.Object next()>', 'base', 'result'),
         ('<java.util.List^: java.lang.Object get(int)>', 'base', 'result'),
     ]),
+    ('text a java.text formatter embeds (vkr.plugin.JdkTaintBarrier keeps taint out of the java.text '
+     'bodies, whose shared buffer wrappers held the taint of every formatter call)', [
+        ('<java.text.MessageFormat: java.lang.String format(java.lang.String,java.lang.Object[])>', '1[*]', 'result'),
+        ('<java.text.Normalizer: java.lang.String normalize(java.lang.CharSequence,java.text.Normalizer$Form)>', 0, 'result'),
+    ]),
     ('i18n messages embed their arguments; no ^: Tai-e cannot combine a subtype pattern with an array '
      'parameter type', [
         ('<org.springframework.context.MessageSource: java.lang.String getMessage(java.lang.String,java.lang.Object[],java.util.Locale)>', '1[*]', 'result'),

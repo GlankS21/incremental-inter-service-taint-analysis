@@ -313,6 +313,14 @@ class GenerateTest(unittest.TestCase):
         self.assertIn(('<java.lang.AbstractStringBuilder^: * append(java.lang.String)>', '0', 'base'), tr)
         self.assertIn(('<java.lang.AbstractStringBuilder^: * append(java.lang.Object^)>', '0', 'base'), tr)
 
+    def test_text_formatters_pass_their_taint_at_the_call_site(self):
+        # vkr.plugin.JdkTaintBarrier keeps taint out of the java.text bodies
+        tr = {(e['method'], str(e['from']), str(e['to'])) for e in self.conf['transfers']}
+        self.assertIn(('<java.text.MessageFormat: java.lang.String format(java.lang.String,java.lang.Object[])>',
+                       '1[*]', 'result'), tr)
+        self.assertIn(('<java.text.Normalizer: java.lang.String normalize(java.lang.CharSequence,'
+                       'java.text.Normalizer$Form)>', '0', 'result'), tr)
+
     def test_cli_writes_files(self):
         out = os.path.join(self.root, 'gen')
         model = os.path.join(self.root, 'model.json')
