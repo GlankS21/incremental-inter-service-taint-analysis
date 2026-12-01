@@ -1,0 +1,46 @@
+JDK internals barrier (vkr.plugin.JdkTaintBarrier over the whole body of java.util, java.math and
+java.text methods; ExceptionMessageBarrier on the String results of exception methods; container
+copies at the call site), checked against version f45d4ac on 1/12/2026
+host: Windows 11, 16 logical CPUs, 32 GB, JDK 24, heap 12g, next to a running 15-container Docker stack
+tools: f45d4ac (main before the change) and c468092 (the change), each in a worktree
+
+mall-swarm 04c442f (the replay's last commit and its build), cold, fresh work dir, run one after the other:
+  command: incremental.py --config mall-swarm.vkr-taint.yml --no-gate, VKR_HEAP=12g
+  f45d4ac: exit 0, 2745 s total, 18 findings, 43 chains (the same 43 chains as the replay's cold run, 2727 s)
+  c468092: exit 0, 3401 s total, 4 findings, 8 chains (+24 % time)
+    per service (s), f45d4ac -> c468092: mall-admin 568 -> 723, mall-auth 182 -> 222, mall-demo 336 -> 453,
+    mall-monitor 193 -> 226, mall-portal 1181 -> 1454, mall-search 277 -> 314
+  kept (true): com.macro.mall.portal.controller.AlipayController#notify and
+    jakarta.servlet.ServletRequestWrapper#getParameter => CWE-117 @ AlipayServiceImpl#notify (2 chains each),
+    ep:mall-demo:POST /brand/create => DemoController#createBrand, POST /brand/update/{id} =>
+    DemoController#updateBrand (2 chains each)
+  removed (14 findings, 35 chains, false): GET /alipay/pay, /alipay/webPay, /alipay/query => CWE-117 @
+    AlipayServiceImpl#notify (none of them calls AlipayService.notify; the logged trade_status comes from the
+    parameters of POST /alipay/notify); POST /minio/delete => MinioController#upload (delete does not call
+    upload); header reads inside Spring and the servlet wrappers (ServletWebRequest#validateIfMatch,
+    #validateIfNoneMatch, HttpServletRequestWrapper#getHeaders, #getHeaderNames,
+    ServletServerHttpRequest#getHeaders) => AlipayServiceImpl#notify and MinioController#upload
+  cause: objects allocated inside the JDK have no heap context under 1-call. Taint reached the JDK bodies
+    through the results of the calls they make (computeIfAbsent's mappingFunction.apply, putMapEntries'
+    entrySet/iterator/next/getValue on a library's map, YAML transfers run inside the JDK) and was stored in
+    HashMap nodes shared by every map: in mall-portal HashMap.get returned 309792 taint objects, and
+    params.get("trade_status") in AlipayServiceImpl.notify the taint of /alipay/pay, webPay, query and of
+    header reads. MinioController.upload logs e.getMessage(), whose overrides in libraries (Jackson,
+    Spring Data) build the message from objects the whole service shares.
+
+train-ticket 142d685 (the replay's last commit), built again by build_public.sh with
+maven:3.9.9-eclipse-temurin-8, cold with c468092:
+  command: incremental.py --config train-ticket.vkr-taint.yml --no-gate, VKR_HEAP=12g
+  exit 0, 8916 s total, 146 findings, 352 chains (125 across services): the same 352 chains as the replay's
+  cold run with f45d4ac (8334 s, another day: +7 %)
+  cross_precision.py <report> results/train-ticket-cross-labels.json: 54/65 findings true (83.1 %),
+  106/125 chains, as before
+
+public suites, run_gate.sh text-barrier-c468092 (VKR_HEAP=24g), against results/gate-baseline.json:
+  BenchmarkJava 777 TP, 0 FP (unchanged); Juliet 1188 TP, 33 FP (unchanged); Securibench Micro 115 TP,
+  14 -> 10 FP (collections: Collections9:51, Collections10:61, Collections13:53, :54 no longer reported).
+  gate: passed; the baseline was frozen with these scores.
+  The whole-body barrier alone (e47fd03) lost Collections8:51 and Collections13:52. At f45d4ac their sinks
+  held the taint through a JDK array shared by the suite (1896 objects): Collections8's sink held the request
+  parameter of Collections13. c468092 copies addAll/putAll/copy-constructor contents at the call site and
+  passes the taint of the array through Arrays.asList; both are found again from their own source.

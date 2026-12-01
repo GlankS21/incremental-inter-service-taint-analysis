@@ -33,12 +33,15 @@ How it works:
 
 On the history of two public systems, the incremental result equals a cold full analysis at the
 last commit:
-- train-ticket, 29 commits and 37 services, replayed with the current version: 352 = 352 chains,
+- train-ticket, 29 commits and 37 services, replayed with version f45d4ac: 352 = 352 chains,
   no service failed, 4.1× less analysis time than a cold run per commit (commit 17, where every
-  service is re-analysed, measured again without the machine's standby).
-- mall-swarm, 12 commits and 6 services, replayed with the current version: 43 = 43 chains, no
+  service is re-analysed, measured again without the machine's standby). A cold run of the last
+  commit with the current version gives the same 352 chains.
+- mall-swarm, 12 commits and 6 services, replayed with version f45d4ac: 43 = 43 chains, no
   service failed, 2.4× less analysis time than a cold run per commit (four of its commits upgrade
-  Spring Boot and re-analyse 5 or 6 services, each about as long as a cold run).
+  Spring Boot and re-analyse 5 or 6 services, each about as long as a cold run). The current
+  version reports 8 of these chains at the last commit; the other 35 were false positives (see
+  Precision).
 
 The data is in [`experiments/public/results`](experiments/public/results)
 (`replay-<system>.csv`, `replay-<system>-equivalence.txt`).
@@ -298,8 +301,8 @@ need.
   - a commit that changes a shared module or a library version re-analyses every service that
     packages it, and that run is about as long as a full one;
   - Micans' heap need grows with the service; the earlier measurements used 24 GB, and every
-    service of train-ticket and of mall-swarm ran with 12 GB in their replays with the current
-    version.
+    service of train-ticket and of mall-swarm ran with 12 GB, in their replays with version
+    f45d4ac and in the cold runs of their last commit with the current version.
   - On the 8 GB runner of a private repository (measured in a container with 7.5 GB, 2 CPUs and
     no swap), `heap: auto` gives 5.6g: three of the testbed's four services are analysed in
     5.5 minutes each, and payment-service, which needs between 6g and 7g, fails with "out of
@@ -317,6 +320,9 @@ need.
     - the elements of a list that a method builds and reads in straight-line code with constant
       indexes (`add`, `remove(0)`, `get(1)`) are kept apart by position;
     - any other map or list read returns everything stored in the container;
+    - `addAll`, `putAll` and a copy constructor (`new ArrayList<>(c)`, `new HashMap<>(m)`) copy
+      what the argument holds into the base, map entries under their keys; `Arrays.asList` passes
+      the taint of the array (from `toArray()` or `split`), not of an array literal's elements;
     - `iterator().next()`, `entrySet()` with `getKey`/`getValue`, and `values()`/`keySet()` iterated
       return elements of the element type, so a cast back to `String` keeps the taint;
     - a sink argument that is a container of the application (a `List` passed to
@@ -326,6 +332,20 @@ need.
       builders are one object, which is not tracked: an alias of a builder that a tainted string is
       appended to (Securibench `Aliasing5`) is missed. Keeping them apart found that case and cost
       19 % more points-to time on Securibench Micro.
+  - JDK internals: objects allocated inside the JDK have no heap context under 1-call, so the
+    nodes of every `HashMap`, the arrays of every `ArrayList` and the buffers of every
+    `java.text` formatter are one object each for the whole service. Taint is kept out of the
+    whole body of the `java.util`, `java.math` and `java.text` methods
+    (`vkr.plugin.JdkTaintBarrier`), and the messages of exception objects are not taint
+    (`vkr.plugin.ExceptionMessageBarrier`); the containers are followed at the application call
+    site instead. On mall-swarm 04c442f this removed 35 of the 43 chains of version f45d4ac,
+    each of them a false positive (a request of `/alipay/pay` reaching the log of the Alipay
+    notification, the header reads of Spring reaching an upload's log), and kept the 8 true ones.
+    On train-ticket 142d685 it changed no chain. It costs analysis time: the cold run of
+    mall-swarm 04c442f took 3401 s against 2745 s (+24 %), both measured on the same day; the
+    cold run of train-ticket 142d685 took 8916 s against 8334 s in the replay (+7 %, not
+    measured on the same day). Commands and per-service data:
+    [`results/jdk-barrier-check.txt`](experiments/public/results/jdk-barrier-check.txt).
   - On the testbed's seeded set, the sanitised negatives are not reported.
   - On public systems, false positives were found and fixed per case.
   - train-ticket 5b244e4, the findings that cross services, each labelled against a written rule
@@ -347,7 +367,7 @@ need.
     - Securibench Micro ([`securibench-micro.vkr-taint.yml`](experiments/public/securibench-micro.vkr-taint.yml),
       [`securibench_score.py`](experiments/public/securibench_score.py),
       [`results/securibench-micro-per-statement.csv`](experiments/public/results/securibench-micro-per-statement.csv)):
-      115 of 133 `/* BAD */` statements found (recall 86.5 %), 14 false sinks (precision 89.1 %).
+      115 of 133 `/* BAD */` statements found (recall 86.5 %), 10 false sinks (precision 92.0 %).
       Misses include reflection (4), session attributes (3), `getInitParameter` and request
       metadata such as `getProtocol` (not sources), a list stored in another list (`Collections3`)
       and an alias of a merged `StringBuffer` (`Aliasing5`). False

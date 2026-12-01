@@ -357,6 +357,9 @@ JDK_TRANSFERS = [
         ('<java.util.List: java.util.List of(java.lang.Object)>', 0, 'result'),
         ('<java.util.List: java.util.List copyOf(java.util.Collection)>', 0, 'result'),
         ('<java.util.Set: java.util.Set copyOf(java.util.Collection)>', 0, 'result'),
+        # a tainted array (toArray(), split()); not its elements ('0[*]'): with that transfer, in
+        # Securibench Collections13 Arrays.asList(new String[]{"xyz"}) held the request parameter
+        ('<java.util.Arrays: java.util.List asList(java.lang.Object[])>', 0, 'result'),
         ('<java.util.Collection^: java.util.stream.Stream stream()>', 'base', 'result'),
         ('<java.util.stream.Stream^: java.util.stream.Stream map(java.util.function.Function)>', 'base', 'result'),
         ('<java.util.stream.Stream^: java.util.stream.Stream filter(java.util.function.Predicate)>', 'base', 'result'),
@@ -393,6 +396,11 @@ JDK_TRANSFERS = [
         ('<java.lang.Iterable^: java.util.Iterator iterator()>', 'base', 'result'),
         ('<java.util.Iterator^: java.lang.Object next()>', 'base', 'result'),
         ('<java.util.List^: java.lang.Object get(int)>', 'base', 'result'),
+    ]),
+    ('text a java.text formatter embeds (vkr.plugin.JdkTaintBarrier keeps taint out of the java.text '
+     'bodies, whose shared buffer wrappers held the taint of every formatter call)', [
+        ('<java.text.MessageFormat: java.lang.String format(java.lang.String,java.lang.Object[])>', '1[*]', 'result'),
+        ('<java.text.Normalizer: java.lang.String normalize(java.lang.CharSequence,java.text.Normalizer$Form)>', 0, 'result'),
     ]),
     ('i18n messages embed their arguments; no ^: Tai-e cannot combine a subtype pattern with an array '
      'parameter type', [
