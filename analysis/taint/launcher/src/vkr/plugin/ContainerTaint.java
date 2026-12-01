@@ -62,6 +62,12 @@ import java.util.function.Predicate;
  * {@code keySet} the keys, {@code entrySet} and {@code toString} both. List elements are kept apart
  * by position, for the lists {@link LocalLists} handles.
  *
+ * <p>Copies: {@code addAll(c)}, {@code putAll(m)} and a copy constructor ({@code new ArrayList<>(c)},
+ * {@code new HashMap<>(m)}) store in the base what the argument holds: the contents of its containers
+ * (map entries under their keys, list elements under no position) and the taint objects the argument
+ * itself points to (a list a JDK factory made, tainted by the YAML transfers). {@link JdkTaintBarrier}
+ * keeps taint out of the JDK bodies that copy, so the copy is made here, at the application call site.
+ *
  * <p>Iteration: an iterator or a view ({@code keySet}, {@code values}, {@code entrySet}) also receives
  * <em>carriers</em>, mock objects that are not taint objects and hold the element. {@code next()} on a
  * carrier returns the element itself, typed as it was stored, so a cast to that type
@@ -133,6 +139,18 @@ public class ContainerTaint implements Plugin {
         }
     }
 
+    /**
+     * a copy of what {@code from} holds into what {@code base} points to; {@code keepKeys}: the
+     * entries of a map keep their keys, the elements of a list lose their position
+     */
+    private record Copy(CSVar base, CSVar from, boolean keepKeys) {
+    }
+
+    /** whether a call with this name on a map or a collection copies its last argument into the base */
+    static boolean copies(boolean isMap, String name) {
+        return "<init>".equals(name) || (isMap ? "putAll" : "addAll").equals(name);
+    }
+
     /** a carrier: the element of an iterator or a view, a value or a key of an entry */
     private record Carried(String kind, Obj inner) {
     }
@@ -174,6 +192,13 @@ public class ContainerTaint implements Plugin {
     private final Map<CSVar, List<Read>> readsByBase = new HashMap<>();
 
     private final Map<CSVar, List<Unwrap>> unwrapsByBase = new HashMap<>();
+
+    private final Map<CSVar, List<Copy>> copiesByFrom = new HashMap<>();
+
+    private final Map<CSVar, List<Copy>> copiesByBase = new HashMap<>();
+
+    /** the copies out of each container object */
+    private final Map<CSObj, Set<Copy>> copiers = new HashMap<>();
 
     /** carrier -> what it carries */
     private final Map<CSObj, CSObj> carried = new HashMap<>();
@@ -243,6 +268,15 @@ public class ContainerTaint implements Plugin {
                     writesByBase.computeIfAbsent(base, k -> new ArrayList<>()).add(w);
                     attach(solver.getPointsToSetOf(base), solver.getPointsToSetOf(w.arg()), key);
                 }
+            }
+        }
+        if (!isBuilder && copies(isMap, name) && exp.getArgCount() > 0) {
+            Var from = exp.getArg(exp.getArgCount() - 1); // addAll(c), addAll(i, c), putAll(m), <init>(c)
+            if (!(from.getType() instanceof PrimitiveType)) {
+                Copy c = new Copy(base, csManager.getCSVar(ctx, from), isMap);
+                copiesByFrom.computeIfAbsent(c.from(), k -> new ArrayList<>()).add(c);
+                copiesByBase.computeIfAbsent(base, k -> new ArrayList<>()).add(c);
+                copy(c, solver.getPointsToSetOf(c.from()), solver.getPointsToSetOf(base));
             }
         }
         if (!refResult) {
@@ -369,14 +403,47 @@ public class ContainerTaint implements Plugin {
         for (Unwrap u : unwrapsByBase.getOrDefault(csVar, List.of())) {
             unwrap(pts, u);
         }
+        for (Copy c : copiesByFrom.getOrDefault(csVar, List.of())) {
+            copy(c, pts, solver.getPointsToSetOf(c.base()));
+        }
+        for (Copy c : copiesByBase.getOrDefault(csVar, List.of())) {
+            copy(c, solver.getPointsToSetOf(c.from()), pts);
+        }
+    }
+
+    /**
+     * stores into {@code containers} what {@code sources} hold for copy {@code c}: their taint objects,
+     * and the contents of their containers, now and later
+     */
+    private void copy(Copy c, PointsToSet sources, PointsToSet containers) {
+        if (sources == null) {
+            return;
+        }
+        List<CSObj> taints = sources.objects().filter(ContainerTaint::isTaint).toList();
+        if (!taints.isEmpty()) {
+            attach(containers, taints, null);
+        }
+        for (CSObj source : sources) {
+            if (isTaint(source) || !isTracked(source)) {
+                continue;
+            }
+            copiers.computeIfAbsent(source, k -> new HashSet<>()).add(c);
+            // a snapshot: the base may point to the source itself (c.addAll(c))
+            for (Map.Entry<String, Set<CSObj>> e : List.copyOf(contents.getOrDefault(source, Map.of()).entrySet())) {
+                attach(containers, List.copyOf(e.getValue()), c.keepKeys() ? e.getKey() : null);
+            }
+        }
     }
 
     private void attach(PointsToSet containers, PointsToSet values, String key) {
-        if (containers == null || values == null) {
+        if (values == null) {
             return;
         }
-        List<CSObj> taints = values.objects().filter(ContainerTaint::isTaint).toList();
-        if (taints.isEmpty()) {
+        attach(containers, values.objects().filter(ContainerTaint::isTaint).toList(), key);
+    }
+
+    private void attach(PointsToSet containers, List<CSObj> taints, String key) {
+        if (containers == null || taints.isEmpty()) {
             return;
         }
         for (CSObj container : containers) {
@@ -396,6 +463,9 @@ public class ContainerTaint implements Plugin {
                     if (r.sees(key)) {
                         deliver(r, added, key);
                     }
+                }
+                for (Copy c : List.copyOf(copiers.getOrDefault(container, Set.of()))) {
+                    attach(solver.getPointsToSetOf(c.base()), added, c.keepKeys() ? key : null);
                 }
             }
         }

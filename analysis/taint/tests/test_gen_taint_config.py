@@ -321,6 +321,13 @@ class GenerateTest(unittest.TestCase):
         self.assertIn(('<java.text.Normalizer: java.lang.String normalize(java.lang.CharSequence,'
                        'java.text.Normalizer$Form)>', '0', 'result'), tr)
 
+    def test_arrays_as_list_passes_the_array_and_its_elements(self):
+        # vkr.plugin.JdkTaintBarrier keeps taint out of Arrays.asList and the list it makes
+        tr = {(e['method'], str(e['from']), str(e['to'])) for e in self.conf['transfers']}
+        m = '<java.util.Arrays: java.util.List asList(java.lang.Object[])>'
+        self.assertIn((m, '0', 'result'), tr)
+        self.assertIn((m, '0[*]', 'result'), tr)
+
     def test_cli_writes_files(self):
         out = os.path.join(self.root, 'gen')
         model = os.path.join(self.root, 'model.json')

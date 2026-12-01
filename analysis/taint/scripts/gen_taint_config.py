@@ -357,6 +357,9 @@ JDK_TRANSFERS = [
         ('<java.util.List: java.util.List of(java.lang.Object)>', 0, 'result'),
         ('<java.util.List: java.util.List copyOf(java.util.Collection)>', 0, 'result'),
         ('<java.util.Set: java.util.Set copyOf(java.util.Collection)>', 0, 'result'),
+        # a tainted array (toArray(), split()) and the elements of the varargs array
+        ('<java.util.Arrays: java.util.List asList(java.lang.Object[])>', 0, 'result'),
+        ('<java.util.Arrays: java.util.List asList(java.lang.Object[])>', '0[*]', 'result'),
         ('<java.util.Collection^: java.util.stream.Stream stream()>', 'base', 'result'),
         ('<java.util.stream.Stream^: java.util.stream.Stream map(java.util.function.Function)>', 'base', 'result'),
         ('<java.util.stream.Stream^: java.util.stream.Stream filter(java.util.function.Predicate)>', 'base', 'result'),
