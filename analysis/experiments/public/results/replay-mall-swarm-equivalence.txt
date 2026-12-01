@@ -1,2 +1,37 @@
-cold run on the last commit: exit 0, 2804s
-equivalence: incremental 21 chains, cold 21, only incremental 0, only cold 0
+mall-swarm 9ed1453..04c442f, 12 first-parent commits, 6 services (mall-gateway is infrastructure, not analysed)
+tool: main f45d4ac (after 1.5.0, with the JDK string builder fix), replay.py --tag f45d4ac
+host: Windows 11, 16 logical CPUs, 32 GB, JDK 24, heap 12g, next to a running 15-container Docker stack
+command: VKR_HEAP=12g VKR_REPLAY_TAG=f45d4ac replay.sh mall-swarm 9ed1453 04c442f maven:3.9.9-eclipse-temurin-17 -Ddocker.skip=true
+per commit: replay-mall-swarm.csv
+
+cold run on the last commit: exit 0, 2727s
+equivalence: incremental 43 chains, cold 43, only incremental 0, only cold 0
+failed builds or services: none
+
+analysis time: commit 0 (cold start) 2368 s; commits 1..11 incremental 12678 s,
+services re-analysed 23 of 66; builds 984 s (commit 0: 213 s).
+A commit that changes no service's code, libraries or configuration (1-4, 6, 9) costs 156-160 s:
+channel extraction and six cache hits of 22-31 s each. Commit 5 changes mall-portal only (909 s).
+Commits 7, 8, 10 and 11 (Spring Cloud 2025 + Spring Boot 3.5) change the root pom.xml, mall-common's
+pom.xml or the module mall-common, so 5 or 6 services are re-analysed and each of these runs takes
+about as long as the cold one (2558-2959 s against 2727 s).
+
+chains: 37 at commits 0-6; commit 7 adds 6 chains (4 findings), all CWE-117 with source method
+org.springframework.web.context.request.ServletWebRequest#validateIfMatch / #validateIfNoneMatch,
+at AlipayServiceImpl#notify and MinioController#upload; 43 from commit 7 on. 0 chains across services
+and 0 through the database at every commit.
+
+standby: the replay ran under a power request that keeps the machine awake (SetThreadExecutionState
+ES_SYSTEM_REQUIRED | ES_CONTINUOUS). The System log has one Modern Standby entry (Kernel-Power 506,
+"Idle Timeout") at 04:23, during commit 8, and the next exit (507) at 10:01, after the replay ended
+at 07:20. The work did not slow down: commits 8, 10, 11 and the cold run were all measured after
+04:23 and their per-service times agree (mall-portal 1172-1188 s, mall-admin 548-574 s, every service
+within 7%), and commit 10 (all 6 services, after 04:23) took 2725 s against 2959 s for commit 7 (all 6,
+before 04:23).
+
+speedup = (N - 1) x cold run on the last commit / sum of the N - 1 incremental runs (commit 0 is the
+cold start and is left out):
+  11 x 2727 / 12678 = 2.37x
+
+The earlier replay (replay/mall-swarm, 22/11, earlier version, 21 = 21 chains) gave
+11 x 2804 / 13321 = 2.32x.
