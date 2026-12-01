@@ -96,7 +96,7 @@
   "all": {
    "FN": 18,
    "FN out of scope": 2,
-   "FP": 14,
+   "FP": 10,
    "TP": 115
   },
   "arrays": {
@@ -110,7 +110,6 @@
   },
   "collections": {
    "FN": 2,
-   "FP": 4,
    "TP": 12
   },
   "datastructures": {
