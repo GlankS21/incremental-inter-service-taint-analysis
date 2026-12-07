@@ -234,15 +234,47 @@ def prepare(svc, rkey, base, discovery):
     return w
 
 
+# runs of a service (and summaries of a run) kept in the cache, the newest first: the action saves the
+# cache under a new key after every run that adds to it, so without a limit it grows with every commit
+CACHE_KEEP = max(1, int(os.environ.get('VKR_CACHE_KEEP') or 5))
+
+
+def prune_cache(svc_dir, run_dir, summary, keep=None):
+    """Marks the run and summary of this run of a service as the newest (os.utime) and deletes all but
+    the keep newest runs of the service in svc_dir and all but the keep newest summaries of the run."""
+    keep = keep or CACHE_KEEP
+    for p in (run_dir, summary):
+        os.utime(p)
+
+    def drop_oldest(paths, remove):
+        paths = sorted(paths, key=os.path.getmtime, reverse=True)
+        for p in paths[keep:]:
+            remove(p)
+    drop_oldest([os.path.join(svc_dir, n) for n in os.listdir(svc_dir)
+                 if os.path.isdir(os.path.join(svc_dir, n))], lambda p: shutil.rmtree(p, ignore_errors=True))
+    drop_oldest([os.path.join(run_dir, n) for n in os.listdir(run_dir)
+                 if n.startswith('summary-') and n.endswith('.json')], os.remove)
+
+
 LOGS = 'vkr-taint-logs'  # next to the report: the logs of the services that failed (the action uploads them)
 LOG_LIMIT = 4 << 20  # bytes of such a log that are kept, from its end
 OOM = re.compile(r'java\.lang\.OutOfMemoryError(:|$)')
+# Tai-e's pointer analysis stops at the time-limit of MicansTaintMain, logs this and exits 0: the
+# flows it then reports are only part of the service's, so the run counts as failed (and is not cached)
+PTA_TIME_LIMIT = 'Pointer analysis stops early as it reaches time limit'
+
+
+def timed_out(lines):
+    return any(PTA_TIME_LIMIT in l for l in lines)
 
 
 def failure_reason(lines, heap):
     """Why a Micans run failed, from the lines of its log, with the fix where it is known."""
     last = lines[-1] if lines else ''
     code = last.split()[0][len('exit='):] if last.startswith('exit=') else None
+    if timed_out(lines):
+        return ('time limit: the pointer analysis stopped after an hour and its result is incomplete; '
+                'analyse this service on a faster machine (more CPUs) or exclude it with services:')
     if any(OOM.search(l) for l in lines):
         return (f'out of memory: the Java heap ({heap}) is too small for this service; raise analysis.heap '
                 '(the action input heap) if the machine has the memory')
@@ -292,7 +324,7 @@ def analyse(svc, rkey, flows_path, base, discovery):
        os.path.join(w, 'out'), log, CFG['analysis']['context'])
     with open(log, encoding='utf-8', errors='replace') as f:
         lines = f.read().splitlines()
-    if not lines or not lines[-1].startswith('exit=0'):
+    if not lines or not lines[-1].startswith('exit=0') or timed_out(lines):
         raise ServiceFailed(failure_reason(lines, CFG['analysis']['heap']), log)
     flows = [l for l in lines if l.startswith(FLOW_PREFIXES)]
     with open(flows_path + '.tmp', 'w', encoding='utf-8') as f:
@@ -386,6 +418,7 @@ def main():
         stale = os.path.join(out_dir, LOGS, f'{svc}.log')  # of an earlier run into the same directory
         if os.path.isfile(stale):
             os.remove(stale)
+        prune_cache(os.path.join(CACHE, svc), d, summary)
         summaries.append(summary)
         report['services'][svc] = {'runKey': rkey[:16], 'runCached': hit_run, 'summaryCached': hit_summary,
                                    'seconds': round(time.time() - t0, 1)}

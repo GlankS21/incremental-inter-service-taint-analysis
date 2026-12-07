@@ -365,8 +365,17 @@ def load(path=None, env=None, require=()):
     ctx = str(analysis.get('context', '1-call'))
     if not re.fullmatch(r'ci|\d+-(call|obj|type)', ctx):
         errors.append(f'analysis.context: expected ci, k-call, k-obj or k-type, got {ctx!r}')
-    heap = str(analysis.get('heap', env.get('VKR_HEAP') or '24g'))
-    if heap == 'auto':
+    # VKR_HEAP_FORCE (the heap input of the action when it is not auto) wins over the configuration,
+    # VKR_HEAP only fills in a heap the configuration leaves out
+    heap = str(env.get('VKR_HEAP_FORCE') or analysis.get('heap', env.get('VKR_HEAP') or '24g'))
+    size = re.fullmatch(r'(\d+)([kKmMgG]?)', heap)
+    if size:
+        memory = memory_limit()
+        given = int(size.group(1)) << {'': 0, 'k': 10, 'm': 20, 'g': 30}[size.group(2).lower()]
+        if memory and given > memory:
+            cfg['notes'].append(f'analysis.heap {heap} is more than the {memory / 2 ** 30:.1f} GiB the analysis '
+                                'may use: a large service will be killed (exit 137); heap: auto fits the machine')
+    elif heap == 'auto':
         memory = memory_limit()
         if memory:
             heap = f'{int(memory * HEAP_SHARE) >> 20}m'
@@ -375,7 +384,7 @@ def load(path=None, env=None, require=()):
         else:
             errors.append('analysis.heap: auto needs the memory of the machine, which this system does not '
                           'tell; give a JVM size such as 24g')
-    elif not re.fullmatch(r'\d+[kKmMgG]?', heap):
+    else:
         errors.append(f'analysis.heap: expected a JVM size such as 24g or auto, got {heap!r}')
     wc = str(analysis.get('world-cache', 'off'))
     if wc not in ('off', 'rw', 'ro'):

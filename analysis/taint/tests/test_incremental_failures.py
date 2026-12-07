@@ -129,5 +129,31 @@ class FailedServiceTest(unittest.TestCase):
         self.assertEqual(incremental.failed_services_in('lis:order:q <x>  CWE-89 @ A#b:1', ['order']), ['order'])
 
 
+class PruneCacheTest(unittest.TestCase):
+
+    def test_keeps_the_newest_runs_and_summaries_with_this_one(self):
+        with tempfile.TemporaryDirectory() as svc_dir:
+            runs = []
+            for i in range(4):
+                run_dir = os.path.join(svc_dir, f'run{i}')
+                os.makedirs(run_dir)
+                os.utime(run_dir, (1000 + i, 1000 + i))
+                runs.append(run_dir)
+            used = runs[0]  # the oldest run, used again by this one
+            for i in range(3):
+                path = os.path.join(used, f'summary-{i}.json')
+                open(path, 'w').close()
+                os.utime(path, (1000 + i, 1000 + i))
+            open(os.path.join(used, 'flows.txt'), 'w').close()
+            incremental.prune_cache(svc_dir, used, os.path.join(used, 'summary-0.json'), keep=2)
+            self.assertEqual(sorted(os.listdir(svc_dir)), ['run0', 'run3'])
+            self.assertEqual(sorted(os.listdir(used)), ['flows.txt', 'summary-0.json', 'summary-2.json'])
+
+    def test_a_run_prunes_the_cache_of_its_services(self):
+        with mock.patch.object(incremental, 'prune_cache') as prune:
+            run('--no-gate')
+        self.assertEqual([os.path.basename(c.args[0]) for c in prune.call_args_list], ['cancel'])
+
+
 if __name__ == '__main__':
     unittest.main()
