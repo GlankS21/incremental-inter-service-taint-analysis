@@ -90,7 +90,7 @@ repository. The first run of a system is a full analysis, which takes minutes pe
 | `config` | `<path>/vkr-taint.yml`, else generated | configuration file |
 | `services` | all | comma-separated subset |
 | `gate` | `true` | fail on new findings or a failed service |
-| `heap` | `auto` | Micans heap: three quarters of the runner's memory (about 12g on the 16 GB runner of a public repository, 6g on the 8 GB runner of a private one), or a size such as `12g` |
+| `heap` | `auto` | Micans heap: three quarters of the runner's memory (about 12g on the 16 GB runner of a public repository, 6g on the 8 GB runner of a private one), or a size such as `12g`, which wins over `analysis.heap` of the configuration |
 | `upload-sarif` | `true` | needs `security-events: write`; set `false` for pull requests from forks |
 | `baseline-branch` | default branch | pushes to it store the baseline |
 
@@ -148,7 +148,7 @@ taint:
   overrides: overrides.yml      # optional: extra sources, sinks, sanitizers, exclusions
 analysis:
   context: 1-call
-  heap: 24g                     # or auto: three quarters of the memory the analysis may use
+  heap: ${VKR_HEAP:-auto}       # auto: three quarters of the memory the analysis may use, or a size such as 24g
   world-cache: off              # off | rw | ro: reuse Micans' serialized World (large files)
 toolchain:
   java-home: ${JAVA_HOME}

@@ -61,7 +61,7 @@ runs the action on the testbed in this repository.
 | `config` | `<path>/vkr-taint.yml`, else generated | Configuration file ([reference](analysis/README.md#configuration-vkr-taintyml)) |
 | `services` | all | Comma-separated subset of services |
 | `gate` | `true` | Fail on new findings or on a failed service |
-| `heap` | `12g` | Micans heap; a hosted runner has 16 GB |
+| `heap` | `auto` | Micans heap: three quarters of the runner's memory (about 12g on the 16 GB runner of a public repository, 6g on the 8 GB runner of a private one), or a JVM size such as `12g`, which wins over `analysis.heap` of the configuration |
 | `upload-sarif` | `true` | Needs `security-events: write`; set `false` for pull requests from forks |
 | `baseline-branch` | default branch | Pushes to this branch store the baseline |
 

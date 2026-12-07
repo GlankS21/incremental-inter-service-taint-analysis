@@ -267,6 +267,24 @@ class HeapAutoTest(Base):
             cfg = vkr_config.load(self.config(MINIMAL), env={'JAVA_HOME': '', 'VKR_HEAP': 'auto'})
         self.assertEqual(cfg['analysis']['heap'], '12288m')
 
+    def test_the_heap_input_of_the_action_wins_over_the_configuration(self):
+        p = self.config(MINIMAL + 'analysis:\n  heap: 24g\n')
+        env = {'JAVA_HOME': '', 'VKR_HEAP': 'auto'}
+        with mock.patch.object(vkr_config, 'memory_limit', return_value=16 * GIB):
+            self.assertEqual(vkr_config.load(p, env=env)['analysis']['heap'], '24g')
+            self.assertEqual(vkr_config.load(p, env={**env, 'VKR_HEAP_FORCE': '10g'})['analysis']['heap'], '10g')
+            # the action passes an empty VKR_HEAP_FORCE for heap: auto
+            self.assertEqual(vkr_config.load(p, env={**env, 'VKR_HEAP_FORCE': ''})['analysis']['heap'], '24g')
+
+    def test_a_heap_larger_than_the_memory_gives_a_note(self):
+        p = self.config(MINIMAL + 'analysis:\n  heap: 24g\n')
+        with mock.patch.object(vkr_config, 'memory_limit', return_value=16 * GIB):
+            notes = vkr_config.load(p, env={'JAVA_HOME': ''})['notes']
+        self.assertIn('analysis.heap 24g is more than the 16.0 GiB the analysis may use: a large service will be '
+                      'killed (exit 137); heap: auto fits the machine', notes)
+        with mock.patch.object(vkr_config, 'memory_limit', return_value=32 * GIB):
+            self.assertFalse([n for n in vkr_config.load(p, env={'JAVA_HOME': ''})['notes'] if 'heap' in n])
+
     def test_auto_without_the_memory_is_an_error(self):
         with mock.patch.object(vkr_config, 'memory_limit', return_value=None):
             with self.assertRaisesRegex(vkr_config.ConfigError, 'analysis.heap: auto needs the memory'):

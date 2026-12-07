@@ -43,6 +43,13 @@ class FailureReasonTest(unittest.TestCase):
         self.assertEqual(self.reason(['Error: no main class', 'exit=1 seconds=0']), 'analysis failed (exit 1)')
         self.assertEqual(self.reason([]), 'analysis failed (its log has no exit status)')
 
+    def test_a_pointer_analysis_stopped_at_the_time_limit_failed_even_with_exit_0(self):
+        lines = ['[Pointer analysis] Pointer analysis stops early as it reaches time limit (3600 seconds), '
+                 'and the result may be unsound!', 'flow ...', 'exit=0 seconds=3712']
+        self.assertTrue(incremental.timed_out(lines))
+        self.assertTrue(self.reason(lines).startswith('time limit: the pointer analysis stopped'))
+        self.assertFalse(incremental.timed_out(['[Pointer analysis] elapsed time: 812.4s', 'exit=0 seconds=845']))
+
     def test_an_analysed_class_named_after_the_error_is_not_out_of_memory(self):
         self.assertEqual(self.reason(['class java.lang.OutOfMemoryErrorHandler', 'exit=1 seconds=0']),
                          'analysis failed (exit 1)')

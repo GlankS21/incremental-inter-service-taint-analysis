@@ -3,6 +3,21 @@
 ## Unreleased
 
 ### Fixed
+- **A service whose pointer analysis reached the one-hour time limit passed as analysed.** Tai-e
+  stops the analysis, logs that its result may be unsound and exits 0; the partial flows were
+  cached and compared as complete. The service now counts as failed (`time limit`), is not cached
+  and, with the gate on, fails the run.
+- **A pull request could be blamed for the findings of its base branch.** With no baseline of the
+  PR's base commit yet, the action restored the newest baseline of an older commit and gated
+  against it. It still lists the findings against that baseline but no longer fails the gate, and
+  says so in a warning.
+- **The analysis cache grew without bound.** Every run that added to it saved a new copy with all
+  the earlier runs. Each service now keeps its 5 newest runs, and each run its 5 newest summaries
+  (`VKR_CACHE_KEEP`).
+- **`analysis.heap` of the configuration overrode the `heap` input of the action.** A size given
+  as the input now wins (`auto` leaves the heap to the configuration), a heap larger than the
+  machine's memory gives a note, the configuration example uses `${VKR_HEAP:-auto}`, and the
+  README gives the input's default as `auto` (it said `12g`).
 - **Taint appended to a string by one endpoint does not reach the sinks of another.** In Java 7
   and older bytecode, `"..." + obj` compiles to `StringBuilder.append(Object)`, which calls
   `append(String.valueOf(obj))` from one call site inside the JDK. Under 1-call context

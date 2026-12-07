@@ -21,7 +21,8 @@ inputs:
   heap:
     description: >-
       Micans heap: auto, three quarters of the runner's memory (about 12g on the 16 GB runner of a
-      public repository, 6g on the 8 GB runner of a private one), or a JVM size such as 12g.
+      public repository, 6g on the 8 GB runner of a private one), or a JVM size such as 12g. A size
+      wins over analysis.heap of the configuration; auto leaves the heap to it.
     default: auto
   upload-sarif:
     description: Upload the SARIF to GitHub code scanning (needs permissions security-events write).
@@ -67,7 +68,10 @@ runs:
         path: ${{ runner.temp }}/vkr-cache/cache
         key: vkr-taint-cache-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: vkr-taint-cache-
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # the baseline of the PR's base commit; failing that the newest one, of an older commit of the
+    # baseline branch, whose findings the PR may not have added: listed against it, but not gated
+    - id: baseline
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: github.event_name == 'pull_request'
       with:
         path: ${{ runner.temp }}/vkr-baseline
@@ -83,6 +87,8 @@ runs:
         INPUT_GATE: ${{ inputs.gate }}
         INPUT_HEAP: ${{ inputs.heap }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        BASELINE_EXACT: ${{ steps.baseline.outputs.cache-hit }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         out="$RUNNER_TEMP/vkr-out"
         mkdir -p "$out" "$RUNNER_TEMP/vkr-cache" "$RUNNER_TEMP/vkr-baseline"
@@ -91,13 +97,20 @@ runs:
         [ -n "$INPUT_SERVICES" ] && args+=(--services "$INPUT_SERVICES")
         if [ -f "$RUNNER_TEMP/vkr-baseline/report.json" ]; then
           args+=(--baseline /baseline/report.json)
-          [ "$INPUT_GATE" = true ] && args+=(--gate)
+          if [ "$BASELINE_EXACT" = true ]; then
+            [ "$INPUT_GATE" = true ] && args+=(--gate)
+          else
+            echo "::warning::vkr-taint: no baseline of the base commit ${BASE_SHA:0:12} yet (the push that makes it may still be running): new findings are listed against an older baseline and do not fail the gate; re-run this job once it is saved"
+            args+=(--no-gate)
+          fi
         else
           echo "::notice::no baseline report yet: findings are listed but not compared"
           args+=(--no-gate)
         fi
         code=0
-        docker run --rm -e VKR_HEAP="$INPUT_HEAP" \
+        # heap auto leaves the heap to the configuration (analysis.heap, else auto); a size wins over it
+        heap_force=$([ "$INPUT_HEAP" = auto ] || echo "$INPUT_HEAP")
+        docker run --rm -e VKR_HEAP="$INPUT_HEAP" -e VKR_HEAP_FORCE="$heap_force" \
           -v "$GITHUB_WORKSPACE:/repo:ro" -v "$RUNNER_TEMP/vkr-cache:/cache" \
           -v "$RUNNER_TEMP/vkr-baseline:/baseline:ro" -v "$out:/out" \
           vkr-taint:action "${args[@]}" || code=$?
