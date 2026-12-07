@@ -18,21 +18,24 @@ COPY channel-extractor /build
 RUN cd /build && mvn -B -q -ntp -DskipTests package \
     && cp target/channel-extractor-0.1.0-SNAPSHOT.jar /out.jar
 
-# --- runtime: JDK 24 runs Micans; the JRE model is built once into the image
-FROM eclipse-temurin:24-jdk
+# --- runtime: JDK 25 (LTS) runs Micans; the JRE model is built once into the image, before the rest
+# of the tool is copied, so editing a script does not rebuild it
+FROM eclipse-temurin:25-jdk
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 unzip git > /dev/null \
     && rm -rf /var/lib/apt/lists/*
-COPY . /opt/vkr
-COPY --from=micans /out/micans.jar /opt/micans/micans.jar
-COPY --from=extractor /out.jar /opt/vkr/channel-extractor/target/channel-extractor-0.1.0-SNAPSHOT.jar
 ENV VKR_MICANS_JAR=/opt/micans/micans.jar \
     VKR_JRE_HOME=/opt/vkr-jre/jre-home \
     VKR_WORK=/cache \
     VKR_HEAP=auto \
     VKR_PYTHON=python3 \
     PYTHONUTF8=1
+COPY taint/scripts/prepare.sh taint/scripts/pack_jre.py /opt/vkr/taint/scripts/
+COPY taint/jdk-stubs /opt/vkr/taint/jdk-stubs
 RUN VKR_WORK=/opt/vkr-jre sh /opt/vkr/taint/scripts/prepare.sh --jre-only \
-    && rm -rf /opt/vkr-jre/jdkx /opt/vkr-jre/stubs \
-    && chmod +x /opt/vkr/vkr-taint
+    && rm -rf /opt/vkr-jre/jdkx /opt/vkr-jre/stubs
+COPY --from=micans /out/micans.jar /opt/micans/micans.jar
+COPY . /opt/vkr
+COPY --from=extractor /out.jar /opt/vkr/channel-extractor/target/channel-extractor-0.1.0-SNAPSHOT.jar
+RUN chmod +x /opt/vkr/vkr-taint
 VOLUME /cache
 ENTRYPOINT ["/opt/vkr/vkr-taint"]

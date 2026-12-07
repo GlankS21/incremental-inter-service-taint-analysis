@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -59,6 +60,7 @@ public final class ChannelExtractor {
         List<DeadLetter> deadLetters = new ArrayList<>();
         List<Listener> listeners = new ArrayList<>();
         List<Unresolved> unresolved = new ArrayList<>();
+        Set<String> fanoutExchanges = new LinkedHashSet<>();
         for (SourceIndex.Module service : index.services()) {
             services.add(service.name());
             SpringWebExtractor.Result webResult = web.extract(service);
@@ -71,7 +73,10 @@ public final class ChannelExtractor {
             deadLetters.addAll(amqpResult.deadLetters());
             listeners.addAll(amqpResult.listeners());
             unresolved.addAll(amqpResult.unresolved());
+            fanoutExchanges.addAll(amqpResult.fanoutExchanges());
         }
+        // an exchange declared fanout in one service routes the bindings of every service
+        bindings = new ArrayList<>(AmqpExtractor.fanoutAsWildcard(bindings, fanoutExchanges));
 
         ChannelLinker.Result links = new ChannelLinker()
                 .link(services, endpoints, clients, publishers, bindings, deadLetters, listeners);

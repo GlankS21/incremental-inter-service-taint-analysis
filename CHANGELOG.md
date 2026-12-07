@@ -18,6 +18,15 @@
   as the input now wins (`auto` leaves the heap to the configuration), a heap larger than the
   machine's memory gives a note, the configuration example uses `${VKR_HEAP:-auto}`, and the
   README gives the input's default as `auto` (it said `12g`).
+- **Messages to a fanout exchange reached no listener when the binding key did not match.** A
+  fanout exchange ignores keys, but `new Binding(queue, QUEUE, exchange, "", null)` was linked only
+  to the empty routing key. An exchange declared fanout (`new FanoutExchange`,
+  `ExchangeBuilder.fanoutExchange`, `@Exchange(type = FANOUT)`) in any service now matches every
+  key in all of its bindings.
+- **The action needed passwordless `sudo`.** It gave the runner user the files of the root
+  container with `sudo chown`, which fails on a self-hosted runner without it; it now runs `chown`
+  in the image.
+
 - **Taint appended to a string by one endpoint does not reach the sinks of another.** In Java 7
   and older bytecode, `"..." + obj` compiles to `StringBuilder.append(Object)`, which calls
   `append(String.valueOf(obj))` from one call site inside the JDK. Under 1-call context
@@ -30,9 +39,27 @@
   removed are false positives: `JWTUtil.validateToken` reached from `/register` and `PUT /users`,
   `deleteUser` and `deleteUserAuth` reached from both, `updateUser` reached from `/register`. The 3
   true findings stay. OWASP BenchmarkJava (777 of 777, no false positive), Securibench Micro (115
-  found, 14 false) and Juliet (1188 found, 33 false) are unchanged. What is lost: an object that is
-  not itself tainted but has tainted fields, appended without an explicit `toString()`, no longer
-  taints the string.
+  found, 14 false) and Juliet (1188 found, 33 false) were unchanged by this fix (the JDK collection
+  fix below then brought Securibench Micro to 10 false). What is lost: an object that is not itself
+  tainted but has tainted fields, appended without an explicit `toString()`, no longer taints the
+  string.
+- **Taint stored inside the JDK reached the sinks of unrelated endpoints (#47).** Objects
+  allocated inside the JDK have no heap context under 1-call, and taint got into the bodies of
+  `java.util`, `java.math` and `java.text` methods through the calls they make
+  (`computeIfAbsent`'s mapping function, `putMapEntries` on a library's map, the configuration's
+  transfers run inside the JDK), so it was stored in `HashMap` nodes shared by every map of a
+  service: in mall-swarm's `mall-portal`, `HashMap.get` returned 309792 taint objects. No variable
+  of those bodies holds a taint object or a container carrier now; exception messages built by
+  library overrides hold none either; `addAll`, `putAll`, copy constructors and `Arrays.asList`
+  copy what they hold at the application call site instead. mall-swarm 04c442f, cold: 43 chains
+  (18 findings) → 8 (4), the 35 removed are false positives, 2745 → 3401 s (+24 %). train-ticket
+  142d685: the same 352 chains, cross-service precision 54/65 as before. Securibench Micro: 115
+  found, 14 → 10 false; BenchmarkJava and Juliet unchanged. Record:
+  `analysis/experiments/public/results/jdk-barrier-check.txt`.
+
+### Changed
+- The image runs Micans on JDK 25 (LTS) instead of JDK 24, which is out of support, and builds the
+  JRE model before copying the rest of the tool, so editing a script no longer rebuilds it.
 
 ## 1.5.0
 

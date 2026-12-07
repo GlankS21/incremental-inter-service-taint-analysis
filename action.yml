@@ -114,8 +114,10 @@ runs:
           -v "$GITHUB_WORKSPACE:/repo:ro" -v "$RUNNER_TEMP/vkr-cache:/cache" \
           -v "$RUNNER_TEMP/vkr-baseline:/baseline:ro" -v "$out:/out" \
           vkr-taint:action "${args[@]}" || code=$?
-        # the container runs as root: give the runner user the files the next steps read and cache
-        sudo chown -R "$(id -u):$(id -g)" "$out" "$RUNNER_TEMP/vkr-cache"
+        # the container runs as root: give the runner user the files the next steps read and cache,
+        # through the image itself, so a self-hosted runner needs no sudo
+        docker run --rm --entrypoint chown -v "$RUNNER_TEMP/vkr-cache:/cache" -v "$out:/out" \
+          vkr-taint:action -R "$(id -u):$(id -g)" /cache /out
         echo "code=$code" >> "$GITHUB_OUTPUT"
         # keyed by the cached entries: a run that adds none saves nothing
         if [ -d "$RUNNER_TEMP/vkr-cache/cache" ]; then

@@ -36,8 +36,25 @@ import java.util.Set;
  */
 final class AmqpExtractor {
 
+    /**
+     * fanoutExchanges: the exchanges the module declares as fanout, which route a message to every
+     * bound queue whatever the routing and binding keys
+     */
     record Result(List<Publisher> publishers, List<QueueBinding> bindings, List<DeadLetter> deadLetters,
-                  List<Listener> listeners, List<Unresolved> unresolved) {
+                  List<Listener> listeners, List<Unresolved> unresolved, Set<String> fanoutExchanges) {
+    }
+
+    /**
+     * The bindings to a fanout exchange with the binding key {@code #}, which matches every routing key
+     * as such an exchange does ({@code new Binding(q, QUEUE, exchange, "", null)} would otherwise match
+     * only the empty routing key).
+     */
+    static List<QueueBinding> fanoutAsWildcard(List<QueueBinding> bindings, Set<String> fanoutExchanges) {
+        return bindings.stream()
+                .map(b -> fanoutExchanges.contains(b.exchange()) && !b.routingKey().equals("#")
+                        ? new QueueBinding(b.service(), b.queue(), b.exchange(), "#", b.site()) : b)
+                .distinct()
+                .toList();
     }
 
     /**
@@ -76,13 +93,23 @@ final class AmqpExtractor {
         Set<DeadLetter> deadLetters = new LinkedHashSet<>();
         List<Listener> listeners = new ArrayList<>();
         Set<Unresolved> unresolved = new LinkedHashSet<>();
+        Set<String> fanout = new LinkedHashSet<>();
         for (CompilationUnit unit : module.units()) {
             for (MethodCallExpr call : unit.findAll(MethodCallExpr.class)) {
+                // ExchangeBuilder.fanoutExchange(name)
+                if (call.getNameAsString().equals("fanoutExchange") && call.getArguments().size() == 1
+                        && call.getScope().map(s -> Ast.simpleName(s.toString()).equals("ExchangeBuilder")).orElse(false)) {
+                    fanout.addAll(resolver.strings(call.getArgument(0), ValueResolver.Ctx.root(Ast.enclosingCallable(call))));
+                }
                 publisher(module, call, publishers, unresolved);
                 builderBinding(module, call, bindings, unresolved);
                 builderDeadLetter(module, call, deadLetters, unresolved);
             }
             for (ObjectCreationExpr creation : unit.findAll(ObjectCreationExpr.class)) {
+                if (creation.getType().getNameAsString().equals("FanoutExchange") && creation.getArguments().isNonEmpty()) {
+                    fanout.addAll(resolver.strings(creation.getArgument(0),
+                            ValueResolver.Ctx.root(Ast.enclosingCallable(creation))));
+                }
                 if (creation.getType().getNameAsString().equals("Binding") && creation.getArguments().size() >= 4) {
                     addBindings(module, creation, creation.getArgument(0), creation.getArgument(2),
                             creation.getArgument(3), bindings, unresolved);
@@ -94,10 +121,10 @@ final class AmqpExtractor {
                             arguments.get(DLK_ARGUMENT), deadLetters, unresolved);
                 }
             }
-            listeners(module, unit, listeners, bindings, unresolved);
+            listeners(module, unit, listeners, bindings, unresolved, fanout);
         }
         return new Result(List.copyOf(publishers), List.copyOf(bindings), List.copyOf(deadLetters), listeners,
-                List.copyOf(unresolved));
+                List.copyOf(unresolved), Set.copyOf(fanout));
     }
 
     // ------------------------------------------------------------------ publishers
@@ -338,15 +365,15 @@ final class AmqpExtractor {
     // ------------------------------------------------------------------ listeners
 
     private void listeners(SourceIndex.Module module, CompilationUnit unit, List<Listener> out,
-                           Set<QueueBinding> bindings, Set<Unresolved> unresolved) {
+                           Set<QueueBinding> bindings, Set<Unresolved> unresolved, Set<String> fanout) {
         for (ClassOrInterfaceDeclaration type : unit.findAll(ClassOrInterfaceDeclaration.class)) {
             Optional<AnnotationExpr> classListener = Ast.annotation(type, "RabbitListener");
             for (MethodDeclaration method : type.getMethods()) {
                 Optional<AnnotationExpr> methodListener = Ast.annotation(method, "RabbitListener");
                 if (methodListener.isPresent()) {
-                    addListeners(module, methodListener.get(), method, "METHOD", out, bindings, unresolved);
+                    addListeners(module, methodListener.get(), method, "METHOD", out, bindings, unresolved, fanout);
                 } else if (classListener.isPresent() && Ast.hasAnnotation(method, "RabbitHandler")) {
-                    addListeners(module, classListener.get(), method, "TYPE", out, bindings, unresolved);
+                    addListeners(module, classListener.get(), method, "TYPE", out, bindings, unresolved, fanout);
                 }
             }
         }
@@ -354,7 +381,7 @@ final class AmqpExtractor {
 
     private void addListeners(SourceIndex.Module module, AnnotationExpr listener, MethodDeclaration handler,
                               String dispatch, List<Listener> out, Set<QueueBinding> bindings,
-                              Set<Unresolved> unresolved) {
+                              Set<Unresolved> unresolved, Set<String> fanout) {
         CodeRef ref = Ast.ref(handler, root);
         Set<String> queues = new LinkedHashSet<>();
         for (Expression queue : Ast.attribute(listener, "queues", "queuesToDeclare")) {
@@ -367,6 +394,13 @@ final class AmqpExtractor {
             }
             Set<String> boundQueues = names(Ast.attribute(queueBinding, "value"));
             Set<String> exchanges = names(Ast.attribute(queueBinding, "exchange"));
+            // @Exchange(type = ExchangeTypes.FANOUT) or type = "fanout"
+            for (Expression exchange : Ast.attribute(queueBinding, "exchange")) {
+                if (exchange instanceof AnnotationExpr exchangeAnnotation && Ast.attribute(exchangeAnnotation, "type").stream()
+                        .anyMatch(t -> t.toString().equals("\"fanout\"") || t.toString().endsWith("FANOUT"))) {
+                    fanout.addAll(names(exchangeAnnotation));
+                }
+            }
             Set<String> keys = names(Ast.attribute(queueBinding, "key"));
             queues.addAll(boundQueues);
             for (String q : boundQueues) {
