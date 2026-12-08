@@ -73,7 +73,10 @@ class SarifTest(unittest.TestCase):
     def test_a_servlet_chain(self):
         r = self.result(SERVLET)
         self.assertTrue(r['message']['text'].startswith('Path traversal'), r['message']['text'])
-        self.assertTrue(r['message']['text'].endswith('reaches BenchmarkTest00040#doPost'), r['message']['text'])
+        # the entry point names no service: no '(?)', and the source label is kept
+        self.assertTrue(r['message']['text'].endswith('SeparateClassRequest#getTheParameter reaches '
+                                                      'BenchmarkTest00040#doPost; source getParameter'),
+                        r['message']['text'])
         self.assertEqual((r['properties']['crossService'], r['properties']['throughDatabase']), (False, False))
 
 

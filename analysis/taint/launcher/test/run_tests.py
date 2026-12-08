@@ -45,7 +45,9 @@ def main():
     jar = console_jar(a.junit_version)
     out = os.path.join(os.path.dirname(HERE), 'classes-test')
     src = glob.glob(os.path.join(SRC, '**', '*.java'), recursive=True)
-    tests = glob.glob(os.path.join(HERE, '**', '*.java'), recursive=True)
+    # fixtures/ holds the sources call_sites_test.py analyses (servlets), not unit tests
+    tests = [t for t in glob.glob(os.path.join(HERE, '**', '*.java'), recursive=True)
+             if 'fixtures' not in os.path.relpath(t, HERE).split(os.sep)]
     subprocess.run([os.path.join(JAVA_HOME, 'bin', 'javac'), '--release', '17', '-encoding', 'UTF-8', '-nowarn',
                     '-cp', jar + os.pathsep + MICANS_JAR, '-d', out, *src, *tests], check=True)
     code = subprocess.run([os.path.join(JAVA_HOME, 'bin', 'java'), '-cp',

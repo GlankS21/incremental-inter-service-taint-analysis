@@ -26,6 +26,34 @@
 - **The action needed passwordless `sudo`.** It gave the runner user the files of the root
   container with `sudo chown`, which fails on a self-hosted runner without it; it now runs `chown`
   in the image.
+- **The elements of a collection did not reach the lambda of `forEach`.** The JDK internals
+  barrier keeps taint out of the bodies of `forEach`, `removeIf`, `replaceAll` and `compute*`,
+  which also run the callback, so `names.forEach(n -> log.info(n))` and the value
+  `computeIfAbsent(k, x -> req.getParameter("n"))` returns lost their taint. `ContainerTaint` now
+  passes the contents of an application container to the parameters of the lambda, method
+  reference or class the call is given (keys and values apart for a map), stores what the callback
+  of `replaceAll`, `compute*` and `merge` returns, and gives it back as the call's result.
+- **A format helper called with a constant got the taint of its other callers.** The transfer
+  from the elements of the argument array (`1[*]`) of `String.format`, `MessageFormat.format` and
+  `MessageSource.getMessage` read the varargs array, which under 1-call is one object for every
+  caller of a helper: `label("z")` in one servlet was reported with the request parameter another
+  servlet passed to `label`. A new plugin, `FormatArgsTaint`, reads the variables stored into an
+  array built at the call site in the caller's context, and other arrays (a varargs parameter)
+  through their objects as before. Within one method the formats were not mixed up.
+  Both changes are checked by `analysis/taint/launcher/test/call_sites_test.py`, a Micans run on a
+  servlet fixture in CI. Regression gate (`run_gate.sh review-followups-jdk24`, JDK 24, heap 24g):
+  BenchmarkJava 777 TP / 0 FP, Juliet 1188 TP / 33 FP, Securibench Micro 115 TP / 10 FP, unchanged.
+- **A tool or configuration error exited 1, the status of new findings.** A missing
+  channel-extractor jar, an invalid configuration, a failed composition or any crash of
+  `incremental.py`, and a bad argument (2, the status of a failed service), now exit 3; a report or
+  SARIF of an earlier run into `--out` is deleted first, so it is never taken for this run's.
+- **With `--services`, the findings of the other services were reported as removed.** A baseline
+  chain through a service outside the subset, or one that names no service, is now "unchecked"
+  (the job summary says "not re-checked"), as for a service that failed.
+- **SARIF messages said `(?)` for an entry point named by class and method** (a servlet's
+  `doPost`, a library source such as `ServletRequestWrapper#getParameter`) and lost its source
+  label. Such a node now reads `Class#method`, keeps its label, and its code flow starts at the
+  class's file.
 
 - **Taint appended to a string by one endpoint does not reach the sinks of another.** In Java 7
   and older bytecode, `"..." + obj` compiles to `StringBuilder.append(Object)`, which calls

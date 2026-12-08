@@ -64,6 +64,12 @@ def fail(msg):
     sys.exit(3)
 
 
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):  # argparse exits 2, which would read as a failed service
+        self.print_usage(sys.stderr)
+        fail(message)
+
+
 def default_work(repo):
     base = os.environ.get('XDG_CACHE_HOME') or os.path.join(os.path.expanduser('~'), '.cache')
     tag = hashlib.sha256(os.path.abspath(repo).encode()).hexdigest()[:8]
@@ -107,8 +113,8 @@ def build_docker(repo, dest, image, mvn_args):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog='vkr-taint', description=__doc__.split('\n')[0],
-                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
+    ap = ArgumentParser(prog='vkr-taint', description=__doc__.split('\n')[0],
+                        formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument('repo', help='repository root (a Maven multi-module Spring Cloud project)')
     ap.add_argument('--config', help='vkr-taint.yml (default: <repo>/vkr-taint.yml, else generated)')
     ap.add_argument('--build', choices=('auto', 'mvn', 'docker', 'none'), default='auto')
@@ -146,6 +152,10 @@ def main():
 
     os.makedirs(a.out, exist_ok=True)
     report = os.path.abspath(os.path.join(a.out, 'vkr-taint-report.json'))
+    # the report and SARIF of an earlier run into --out must not stand for this one if it stops early
+    for old in (report, os.path.join(a.out, 'vkr-taint.sarif')):
+        if os.path.isfile(old):
+            os.remove(old)
     cmd = [sys.executable, '-I', os.path.join(HERE, 'incremental.py'), '--config', config, '--out', report]
     cmd += ['--services', a.services] if a.services else []
     cmd += ['--baseline', os.path.abspath(a.baseline)] if a.baseline else []
@@ -153,7 +163,7 @@ def main():
     env = dict(os.environ, VKR_WORK=work, PYTHONUTF8='1')
     code = subprocess.run(cmd, env=env).returncode
     if not os.path.isfile(report) or code not in (0, 1, 2):
-        sys.exit(code or 3)
+        sys.exit(3)  # incremental.py stopped before its report: a tool error, whatever its status
 
     cfg_root = vkr_config.load(config)['root']
     out = os.path.join(a.out, 'vkr-taint.sarif')

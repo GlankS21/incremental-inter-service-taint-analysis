@@ -368,7 +368,9 @@ JDK_TRANSFERS = [
     ]),
     ('strings', [
         ('<java.lang.String: java.lang.String valueOf(java.lang.Object)>', 0, 'result'),
-        ('<java.lang.String: java.lang.String format(java.lang.String,java.lang.Object[])>', '1[*]', 'result'),
+        # String.format(fmt, args), MessageFormat.format and MessageSource.getMessage: vkr.plugin.FormatArgsTaint
+        # (a '1[*]' transfer read the varargs array, which under 1-call is one object for every caller of
+        # a helper, so a constant call of the helper got the taint of another caller)
         ('<java.lang.String: java.lang.String substring(int,int)>', 'base', 'result'),
         ('<java.lang.String: java.lang.String trim()>', 'base', 'result'),
         ('<java.lang.String: java.lang.String strip()>', 'base', 'result'),
@@ -399,12 +401,9 @@ JDK_TRANSFERS = [
     ]),
     ('text a java.text formatter embeds (vkr.plugin.JdkTaintBarrier keeps taint out of the java.text '
      'bodies, whose shared buffer wrappers held the taint of every formatter call)', [
-        ('<java.text.MessageFormat: java.lang.String format(java.lang.String,java.lang.Object[])>', '1[*]', 'result'),
         ('<java.text.Normalizer: java.lang.String normalize(java.lang.CharSequence,java.text.Normalizer$Form)>', 0, 'result'),
     ]),
-    ('i18n messages embed their arguments; no ^: Tai-e cannot combine a subtype pattern with an array '
-     'parameter type', [
-        ('<org.springframework.context.MessageSource: java.lang.String getMessage(java.lang.String,java.lang.Object[],java.util.Locale)>', '1[*]', 'result'),
+    ('map entries', [
         ('<java.util.Map$Entry^: java.lang.Object getKey()>', 'base', 'result'),
         ('<java.util.Map$Entry^: java.lang.Object getValue()>', 'base', 'result'),
     ]),
