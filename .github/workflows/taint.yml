@@ -80,3 +80,11 @@ jobs:
         run: >-
           docker run --rm --entrypoint python3 -e MICANS_JAR=/opt/micans/micans.jar vkr-taint:action
           -I /opt/vkr/taint/launcher/test/run_tests.py
+
+      # the call-site models of the plugins (container callbacks, formatter arguments) on a servlet
+      # fixture: a real Micans run in the image, about a minute
+      - name: Launcher call-site test
+        if: ${{ !cancelled() }}
+        run: >-
+          docker run --rm --entrypoint python3 vkr-taint:action
+          -I /opt/vkr/taint/launcher/test/call_sites_test.py

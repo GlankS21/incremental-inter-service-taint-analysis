@@ -108,10 +108,10 @@ def main():
             sink = f'{cls}#{method}:{",".join(map(str, lines))}'
             sink = f'[{sink}]({links[f["key"]]})' if f['key'] in links else code(sink)
             mark = '🆕' if f['key'] in new else ''
-            print(f'| {i} | {mark} | {cwe} | {cell(f"{code(service)} {code(name)}")} | {cell(sources)} | {cell(through)} '
+            print(f'| {i} | {mark} | {cwe} | {cell(f"{code(service)} {code(name)}" if service else code(name))} | {cell(sources)} | {cell(through)} '
                   f'| {sink} | {len(f["chains"])} |')
     for title, items in (('Removed findings', r.get('removedFindings', r.get('removed'))),
-                         ('Not re-checked (service failed)', r.get('unchecked'))):
+                         ('Not re-checked (service failed or not in --services)', r.get('unchecked'))):
         if items:
             print(f'\n<details><summary>{title}: {len(items)}</summary>\n\n<pre>')
             print(html.escape('\n'.join(items)))

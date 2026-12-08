@@ -19,6 +19,8 @@ toolchain (JDK, Micans jar), context sensitivity, heap, world cache, gate. The p
 
 usage: incremental.py [--config vkr-taint.yml] [--services a,b,c] [--model channels.json]
                       [--baseline report.json] [--out report.json] [--gate | --no-gate]
+       with --services, baseline chains through the other services are "unchecked", not "removed"
+exit:  0; with --gate 1 on new findings, 2 when a service failed; 3 on a configuration or tool error
        --config defaults to $VKR_CONFIG, else vkr-taint.yml in the current directory or a parent;
        --model defaults to a fresh channel-extractor run on project.root ($VKR_CHANNEL_EXTRACTOR or
        analysis/channel-extractor/target/channel-extractor-0.1.0-SNAPSHOT.jar)
@@ -34,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -344,8 +347,8 @@ def summarize(svc, rkey, flows_path, model, out, base, discovery):
 def extract_model(out):
     """Channel model of project.root by channel-extractor (reads sources only, takes seconds)."""
     if not os.path.isfile(EXTRACTOR_JAR):
-        sys.exit(f'vkr-taint: channel-extractor jar not found: {EXTRACTOR_JAR} '
-                 f'(build analysis/channel-extractor, set VKR_CHANNEL_EXTRACTOR, or pass --model)')
+        fail(f'channel-extractor jar not found: {EXTRACTOR_JAR} '
+             f'(build analysis/channel-extractor, set VKR_CHANNEL_EXTRACTOR, or pass --model)')
     args = [os.path.join(CFG['toolchain']['java_home'], 'bin', 'java'), '-jar', EXTRACTOR_JAR, CFG['root'],
             '--out', out]
     if CFG['gateway_config']:
@@ -354,9 +357,43 @@ def extract_model(out):
     return out
 
 
+# exit statuses: 1 means new findings and 2 a failed service (with --gate), so an error of the tool or of
+# its configuration exits 3, never 1 (sys.exit('message') and an uncaught exception would exit 1)
+TOOL_ERROR = 3
+
+
+def fail(msg):
+    print(f'vkr-taint: {msg}', file=sys.stderr)
+    sys.exit(TOOL_ERROR)
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):  # argparse exits 2, which would read as a failed service
+        self.print_usage(sys.stderr)
+        fail(message)
+
+
+def not_analysed(chain, analysed):
+    """A chain of the baseline that this run did not check: it passes through a service outside the
+    analysed ones (a --services subset), or names no service at all (a servlet's Class#method entry
+    point, which any service may hold)."""
+    named = set(chain_services(chain))
+    return not named or not named <= analysed
+
+
 def main():
+    try:
+        run()
+    except SystemExit:
+        raise
+    except Exception:  # noqa: BLE001 - any crash is a tool error, not a finding
+        traceback.print_exc()
+        sys.exit(TOOL_ERROR)
+
+
+def run():
     global CFG
-    ap = argparse.ArgumentParser()
+    ap = ArgumentParser(prog='incremental.py')
     ap.add_argument('--config', help='vkr-taint.yml (default: $VKR_CONFIG or ./vkr-taint.yml)')
     ap.add_argument('--services', help='subset of the configured services')
     ap.add_argument('--model', help='channel model (default: extracted from project.root)')
@@ -369,7 +406,7 @@ def main():
     try:
         CFG = vkr_config.load(a.config, require=('java', 'micans', 'artifacts'))
     except vkr_config.ConfigError as e:
-        sys.exit(f'vkr-taint: {e}')
+        fail(e)
     for n in CFG['notes']:
         print(f'note: {n}')
     services = a.services.split(',') if a.services else [m['name'] for m in CFG['services']]
@@ -377,10 +414,12 @@ def main():
         for svc in services:
             vkr_prepare.module(CFG, svc)
     except vkr_config.ConfigError as e:
-        sys.exit(f'vkr-taint: {e}')
+        fail(e)
     if a.baseline is None and CFG['gate']['baseline'] and os.path.isfile(CFG['gate']['baseline']):
         a.baseline = CFG['gate']['baseline']
     gate = a.gate or (CFG['gate']['fail_on'] == 'new-chains' and not a.no_gate)
+    if os.path.isfile(a.out):  # a report of an earlier run must not stand for this one if it stops
+        os.remove(a.out)
     start = time.time()
     os.makedirs(WORK, exist_ok=True)
     model = a.model or extract_model(os.path.join(WORK, 'channels.json'))
@@ -441,10 +480,16 @@ def main():
         old_keys, cur_keys = {chain_key(c) for c in old}, {chain_key(c) for c in chains}
         new = [c for c in chains if chain_key(c) not in old_keys]
         gone = [c for c in old if chain_key(c) not in cur_keys]
-        # a baseline chain through a service that failed now was not re-checked, it is not removed
-        removed = [c for c in gone if not failed_services_in(c, failed)]
+        # a baseline chain through a service that failed now was not re-checked, it is not removed; with
+        # --services neither is one through a service outside the subset
+        analysed = set(services) - set(failed)
+        subset = set(services) != {m['name'] for m in CFG['services']}
+
+        def unchecked(c):
+            return failed_services_in(c, failed) or (subset and not_analysed(c, analysed))
+        removed = [c for c in gone if not unchecked(c)]
         report['new'], report['removed'] = new, removed
-        report['unchecked'] = [c for c in gone if failed_services_in(c, failed)]
+        report['unchecked'] = [c for c in gone if unchecked(c)]
         # the gate counts findings: another path or source label of a known finding is not a new one
         old_findings = {finding_key(c) for c in old}
         cur_findings = {f['key'] for f in findings}

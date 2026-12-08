@@ -316,8 +316,13 @@ class GenerateTest(unittest.TestCase):
     def test_text_formatters_pass_their_taint_at_the_call_site(self):
         # vkr.plugin.JdkTaintBarrier keeps taint out of the java.text bodies
         tr = {(e['method'], str(e['from']), str(e['to'])) for e in self.conf['transfers']}
-        self.assertIn(('<java.text.MessageFormat: java.lang.String format(java.lang.String,java.lang.Object[])>',
-                       '1[*]', 'result'), tr)
+        # the formatters with an argument array: vkr.plugin.FormatArgsTaint, in the caller's context (the
+        # '1[*]' transfer read a varargs array that a helper's callers share under 1-call)
+        for m in ('<java.text.MessageFormat: java.lang.String format(java.lang.String,java.lang.Object[])>',
+                  '<java.lang.String: java.lang.String format(java.lang.String,java.lang.Object[])>',
+                  '<org.springframework.context.MessageSource: java.lang.String getMessage(java.lang.String,'
+                  'java.lang.Object[],java.util.Locale)>'):
+            self.assertNotIn(m, {t[0] for t in tr})
         self.assertIn(('<java.text.Normalizer: java.lang.String normalize(java.lang.CharSequence,'
                        'java.text.Normalizer$Form)>', '0', 'result'), tr)
 

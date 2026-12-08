@@ -253,7 +253,7 @@ In `vkr-taint.sarif`:
 | 0 | done (and with `--gate`: no new finding, every service analysed) |
 | 1 | `--gate`: new findings against a baseline of the same version of the tool |
 | 2 | `--gate`: a service could not be analysed, so its chains are missing |
-| 3 | configuration or build error |
+| 3 | configuration, build or tool error (a crash of the analysis, a bad argument): never read as findings |
 
 A service whose analysis fails does not stop the run. It is listed under `failed`, with the reason:
 out of memory (raise `analysis.heap`), killed for lack of memory (exit 137: the heap is larger than

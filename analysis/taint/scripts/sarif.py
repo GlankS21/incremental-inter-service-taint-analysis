@@ -22,6 +22,9 @@ from incremental import chain_services, crosses_services, finding_key, group_fin
 SINK = re.compile(r'\s+(CWE-\d+) @ ([\w$.]+)#([\w$<>]+):(\d+)$')
 EDGE = re.compile(r'\s+--(\w+) (.*?)-->\s+')
 NODE = re.compile(r'^(\w+):([^:]+):(.*?)(?: <([^>]*)>)?$')
+# an entry point named by its class and method, which names no service: a servlet's doPost, a library
+# source (jakarta.servlet.ServletRequestWrapper#getParameter) or a method that reads a source
+METHOD_NODE = re.compile(r'^([\w$.]+)#([\w$<>]+)(?: <([^>]*)>)?$')
 SKIP_DIRS = {'.git', 'target', 'build', 'node_modules', '.idea', '.gradle', '.mvn'}
 
 
@@ -47,8 +50,10 @@ def parse(chain):
     parts = EDGE.split(chain[:m.start()])
     nodes = []
     for text in parts[0::3]:
-        n = NODE.match(text.strip())
-        nodes.append(n.groups() if n else ('?', '?', text.strip(), None))
+        n, cm = NODE.match(text.strip()), METHOD_NODE.match(text.strip())
+        # (kind, service, name, param); a Class#method node has kind 'method' and no service
+        nodes.append(n.groups() if n else ('method', None, f'{cm.group(1)}#{cm.group(2)}', cm.group(3)) if cm
+                     else ('?', None, text.strip(), None))
     edges = list(zip(parts[1::3], parts[2::3]))
     return nodes, edges, m.group(1), m.group(2), m.group(3), int(m.group(4))
 
@@ -89,7 +94,7 @@ def location(uri, line, text, prefix=''):
 def sink_file(index, cls, service, handler_file):
     paths = index.get(cls.split('.')[-1].split('$')[0], [])
     module = handler_file.split('/src/')[0] + '/' if handler_file and '/src/' in handler_file else None
-    for prefer in (module, f'{service}/'):
+    for prefer in (module, f'{service}/' if service else None):
         hit = [p for p in paths if prefer and p.startswith(prefer)]
         if hit:
             return hit[0]
@@ -124,8 +129,11 @@ def to_sarif(report, model, root, baseline=None, uri_base=None):
         flow, last_file = [], None
         for i, (kind, service, name, param) in enumerate(nodes):
             h = handlers.get(f'{kind}:{service}:{name}', {})
+            if not h and service is None and kind == 'method':  # the source file of the class, no line
+                path = sink_file(index, name.split('#')[0], None, last_file)
+                h = {'file': path} if path else {}
             last_file = h.get('file') or last_file
-            what = f'{service}: {name}' + (f' (parameter {param})' if param else '')
+            what = (f'{service}: {name}' if service else name) + (f' (parameter {param})' if param else '')
             if i < len(edges):
                 what += f', then {edges[i][0]} {edges[i][1]}'
             if h.get('file'):
@@ -153,7 +161,8 @@ def to_sarif(report, model, root, baseline=None, uri_base=None):
         result = {
             'ruleId': cwe_id,
             'level': known.level if known else 'warning',
-            'message': {'text': f'{rule(cwe_id)["shortDescription"]["text"]}: {entry[2]} ({entry[1]}) reaches '
+            'message': {'text': f'{rule(cwe_id)["shortDescription"]["text"]}: {entry[2]}'
+                                + (f' ({entry[1]})' if entry[1] else '') + ' reaches '
                                 f'{cls}#{method}' + (f' across {len(services) - 1} service call(s): '
                                                      f'{" -> ".join(services)}' if len(services) > 1 else '')
                                 + (f' through the database ({", ".join(stored)})' if stored else '')

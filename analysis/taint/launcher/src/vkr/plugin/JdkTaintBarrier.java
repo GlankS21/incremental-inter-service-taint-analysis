@@ -29,8 +29,8 @@ import java.util.List;
  * given. {@code DateFormat.format(Date)} returned all of them: in mall-swarm's mall-admin,
  * {@code sdf.format(new Date())} in MinioController.upload held seven taints (six header reads inside
  * Servlet and Spring code, e.g. ServletWebRequest.validateIfMatch, and the parameter of
- * {@code POST /minio/delete}) and passed them to the log call of the upload's catch block. The text a formatter embeds follows the YAML transfers at the call site
- * instead ({@code MessageFormat.format}, {@code Normalizer.normalize}); lost: other java.text calls
+ * {@code POST /minio/delete}) and passed them to the log call of the upload's catch block. The text a formatter embeds is passed at the call site instead
+ * ({@code MessageFormat.format}: {@link FormatArgsTaint}, {@code Normalizer.normalize}: a YAML transfer); lost: other java.text calls
  * on attacker text (a {@code MessageFormat} instance, {@code ChoiceFormat}).
  */
 public class JdkTaintBarrier implements Plugin {

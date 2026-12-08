@@ -99,6 +99,8 @@ def run(*args, baseline=None, failing=('order',), log='exit=1 seconds=0', stale=
             for name in os.listdir(os.path.join(tmp, incremental.LOGS)):
                 with open(os.path.join(tmp, incremental.LOGS, name), encoding='utf-8') as f:
                     logs[name] = f.read()
+        if not os.path.isfile(out):  # the run stopped before its report
+            return code, None, stdout.getvalue()
         with open(out, encoding='utf-8') as f:
             return code, json.load(f), stdout.getvalue()
 
@@ -127,6 +129,73 @@ class FailedServiceTest(unittest.TestCase):
         self.assertEqual(incremental.failed_services_in(THROUGH_ORDER, ['order', 'cancel']), ['cancel', 'order'])
         self.assertEqual(incremental.failed_services_in(THROUGH_ORDER, ['der']), [])
         self.assertEqual(incremental.failed_services_in('lis:order:q <x>  CWE-89 @ A#b:1', ['order']), ['order'])
+
+
+class ServicesSubsetTest(unittest.TestCase):
+    """With --services, the baseline chains through the other services were not analysed: they are
+    unchecked, not removed."""
+
+    def test_chains_of_services_outside_the_subset_are_unchecked(self):
+        servlet = 'web.LegacyServlet#doPost <getParameter>  CWE-89 @ LegacyServlet#doPost:25'
+        baseline = {'tool': TOOL, 'chains': [LOCAL, THROUGH_ORDER, servlet]}
+        code, report, stdout = run('--no-gate', '--services', 'cancel', baseline=baseline, failing=())
+        self.assertEqual(code, 0)
+        self.assertEqual(report['removed'], [])
+        self.assertEqual(report['removedFindings'], [])
+        self.assertEqual(sorted(report['unchecked']), sorted([THROUGH_ORDER, servlet]))
+        self.assertIn('0 removed findings', stdout)
+
+    def test_a_chain_of_the_subset_that_is_gone_is_removed(self):
+        gone = 'ep:cancel:GET /old <0>  CWE-117 @ CancelController#old:9'
+        _, report, _ = run('--no-gate', '--services', 'cancel', baseline={'tool': TOOL, 'chains': [LOCAL, gone]},
+                           failing=())
+        self.assertEqual(report['removed'], [gone])
+        self.assertEqual(report['unchecked'], [])
+
+    def test_all_services_named_is_no_subset(self):
+        servlet = 'web.LegacyServlet#doPost <getParameter>  CWE-89 @ LegacyServlet#doPost:25'
+        _, report, _ = run('--no-gate', '--services', 'cancel,order', failing=(),
+                           baseline={'tool': TOOL, 'chains': [LOCAL, servlet]})
+        self.assertEqual(report['removed'], [servlet])
+
+
+class ToolErrorTest(unittest.TestCase):
+    """A tool or configuration error exits 3: 1 means new findings and 2 a failed service."""
+
+    def test_a_crash_exits_3_not_1(self):
+        with mock.patch.object(incremental, 'run', side_effect=RuntimeError('boom')), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as e:
+                incremental.main()
+        self.assertEqual(e.exception.code, 3)
+
+    def test_a_failed_composition_exits_3(self):
+        with mock.patch.object(incremental.subprocess, 'run',
+                               side_effect=incremental.subprocess.CalledProcessError(1, 'summarize.py')), \
+                contextlib.redirect_stderr(io.StringIO()):
+            code, report, _ = run('--no-gate', failing=())
+        self.assertEqual((code, report), (3, None))
+
+    def test_a_configuration_error_exits_3(self):
+        with mock.patch.object(incremental.vkr_config, 'load', side_effect=incremental.vkr_config.ConfigError('bad')), \
+                mock.patch.object(sys, 'argv', ['incremental.py']), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as e:
+                incremental.main()
+        self.assertEqual(e.exception.code, 3)
+
+    def test_a_missing_channel_extractor_exits_3(self):
+        with mock.patch.object(incremental, 'EXTRACTOR_JAR', os.path.join('no', 'such.jar')), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as e:
+                incremental.extract_model('channels.json')
+        self.assertEqual(e.exception.code, 3)
+
+    def test_a_bad_argument_exits_3_not_2(self):
+        with mock.patch.object(sys, 'argv', ['incremental.py', '--no-such-option']), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as e:
+                incremental.main()
+        self.assertEqual(e.exception.code, 3)
 
 
 class PruneCacheTest(unittest.TestCase):

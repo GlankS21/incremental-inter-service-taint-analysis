@@ -33,6 +33,7 @@ public final class MicansTaintMain {
             "vkr.plugin.SpringDataModel",
             "vkr.plugin.ContainerTaint",
             "vkr.plugin.StringConcatTaint",
+            "vkr.plugin.FormatArgsTaint",
             "vkr.plugin.ValidatedFieldBarrier",
             "vkr.plugin.ExceptionMessageBarrier",
             "vkr.plugin.NonTextVarBarrier",

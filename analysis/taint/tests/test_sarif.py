@@ -62,6 +62,36 @@ class SarifTest(unittest.TestCase):
         doc = sarif.to_sarif({'chains': [], 'failed': ['order-service']}, MODEL, self.root)
         self.assertFalse(doc['runs'][0]['invocations'][0]['executionSuccessful'])
 
+    def test_an_entry_point_named_by_class_and_method(self):
+        """A servlet's or a library's source names no service: the message must not say (?) and keeps the
+        source label; the code flow starts at the class's file."""
+        rel = 'portal/src/main/java/portal/AlipayController.java'
+        os.makedirs(os.path.join(self.root, os.path.dirname(rel)))
+        open(os.path.join(self.root, rel), 'w').close()
+        chain = 'portal.AlipayController#notify <getParameter>  CWE-117 @ OrderRepository#find:42'
+        r = sarif.to_sarif({'chains': [chain], 'failed': []}, MODEL, self.root)['runs'][0]['results'][0]
+        text = r['message']['text']
+        self.assertNotIn('(?)', text)
+        self.assertNotIn('<', text)
+        self.assertIn('portal.AlipayController#notify reaches OrderRepository#find', text)
+        self.assertIn('source getParameter', text)
+        steps = r['codeFlows'][0]['threadFlows'][0]['locations']
+        self.assertEqual(steps[0]['location']['physicalLocation']['artifactLocation']['uri'], rel)
+        self.assertNotIn('region', steps[0]['location']['physicalLocation'])
+        self.assertEqual(steps[0]['location']['message']['text'], 'portal.AlipayController#notify (parameter getParameter)')
+
+    def test_the_job_summary_of_an_entry_point_named_by_class_and_method(self):
+        import json
+        import subprocess
+        chain = 'portal.AlipayController#notify <getParameter>  CWE-117 @ OrderRepository#find:42'
+        path = os.path.join(self.root, 'r.json')
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump({'chains': [chain], 'seconds': 0, 'services': {}}, f)
+        out = subprocess.run([sys.executable, '-I', os.path.join(os.path.dirname(sarif.__file__), 'report_md.py'),
+                              path], capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        self.assertIn('| `portal.AlipayController#notify` | `getParameter` |', out)
+        self.assertNotIn('None', out)
+
 
 if __name__ == '__main__':
     unittest.main()
